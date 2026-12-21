@@ -89,47 +89,50 @@
     for(let i=0;i<18;i++) stars.push({x:random(0,width),y:random(0,height),size:random(.6,1.1),phase:random(0,7)});
     for(let i=0;i<16;i++) snow.push({x:random(0,width),y:random(0,height),radius:random(.7,1.4),speed:random(10,20),drift:random(.5,1.5)});
     touchCtx.clearRect(0,0,width,height);
+    touchRect=null;
     touchUntil=0;lastTouchPaint=0;
   }
 
-  // При касании создаём цветной фильтр-маску поверх символов.
-  // Градиент окрашивает сами знаки, не меняя каждый знак отдельным цветом.
+  // Локальная маска: копируем только фрагмент готовой ёлки вокруг пальца.
+  // Градиент окрашивает пиксели символов, не перерисовывая каждый знак.
+  let touchRect=null;
   function paintTouch(clientX,clientY,force=false){
     const now=performance.now();
     if(!force && now-lastTouchPaint<32) return;
     lastTouchPaint=now;
 
-    const rect=canvas.getBoundingClientRect();
-    const px=clientX-rect.left,py=clientY-rect.top;
-    const radius=160,radiusSq=radius*radius;
+    const bounds=canvas.getBoundingClientRect();
+    const px=clientX-bounds.left,py=clientY-bounds.top;
+    const radius=160;
+    const left=Math.max(0,px-radius),top=Math.max(0,py-radius);
+    const right=Math.min(width,px+radius),bottom=Math.min(height,py+radius);
+    const rect={x:left,y:top,w:right-left,h:bottom-top};
+    if(rect.w<=0||rect.h<=0) return;
 
-    touchCtx.clearRect(0,0,width,height);
-
-    // Сначала формируем маску только из символов рядом с пальцем.
-    for(const item of symbols){
-      const dx=item.x-px,dy=item.y-py,distSq=dx*dx+dy*dy;
-      if(distSq>=radiusSq) continue;
-      const power=1-Math.sqrt(distSq)/radius;
-      touchCtx.font=item.size+'px monospace';
-      touchCtx.textAlign='center';
-      touchCtx.globalAlpha=.35+power*.65;
-      touchCtx.fillStyle='#fff';
-      touchCtx.fillText(item.char,item.x,item.y);
+    // Удаляем предыдущий след только в его небольшой области.
+    if(touchRect){
+      touchCtx.clearRect(touchRect.x,touchRect.y,touchRect.w,touchRect.h);
     }
 
-    // Затем накладываем плавный радужный фильтр, ограниченный формой символов.
-    touchCtx.globalCompositeOperation='source-in';
+    // Берём уже готовые пиксели ёлки — только внутри локальной области.
+    const sx=Math.round(rect.x*dpr),sy=Math.round(rect.y*dpr);
+    const sw=Math.max(1,Math.round(rect.w*dpr));
+    const sh=Math.max(1,Math.round(rect.h*dpr));
+    touchCtx.drawImage(treeCanvas,sx,sy,sw,sh,rect.x,rect.y,rect.w,rect.h);
+
+    // source-atop ограничивает градиент непрозрачными пикселями символов.
+    touchCtx.globalCompositeOperation='source-atop';
     const hue=(now*.035)%360;
     const gradient=touchCtx.createRadialGradient(px,py,4,px,py,radius);
-    gradient.addColorStop(0,'hsl('+hue+' 100% 72%)');
-    gradient.addColorStop(.38,'hsl('+(hue+65)+' 100% 66%)');
-    gradient.addColorStop(.72,'hsl('+(hue+150)+' 100% 68%)');
-    gradient.addColorStop(1,'hsl('+(hue+230)+' 100% 62%)');
-    touchCtx.globalAlpha=1;
+    gradient.addColorStop(0,'hsla('+hue+',100%,72%,.98)');
+    gradient.addColorStop(.38,'hsla('+(hue+65)+',100%,66%,.94)');
+    gradient.addColorStop(.72,'hsla('+(hue+150)+',100%,68%,.82)');
+    gradient.addColorStop(1,'hsla('+(hue+230)+',100%,62%,.55)');
     touchCtx.fillStyle=gradient;
-    touchCtx.fillRect(0,0,width,height);
+    touchCtx.fillRect(rect.x,rect.y,rect.w,rect.h);
     touchCtx.globalCompositeOperation='source-over';
 
+    touchRect=rect;
     touchUntil=now+850;
   }
 
@@ -157,9 +160,15 @@
     ctx.drawImage(treeCanvas,0,0,width,height);
 
     const fade=Math.max(0,Math.min(1,(touchUntil-timestamp)/300));
-    if(fade>0){
+    if(fade>0 && touchRect){
       ctx.globalAlpha=fade;
-      ctx.drawImage(touchCanvas,0,0,width,height);
+      const r=touchRect;
+      ctx.drawImage(
+        touchCanvas,
+        Math.round(r.x*dpr),Math.round(r.y*dpr),
+        Math.max(1,Math.round(r.w*dpr)),Math.max(1,Math.round(r.h*dpr)),
+        r.x,r.y,r.w,r.h
+      );
       ctx.globalAlpha=1;
     }
 
