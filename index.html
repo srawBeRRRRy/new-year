@@ -8,45 +8,21 @@
 </head>
 <body>
 <script>
-/*
-  Вся страница создаётся JavaScript:
-  - стили добавляются через style.textContent;
-  - разметка создаётся через DOM;
-  - ёлка, снег, гирлянды и касания рисуются Canvas.
-*/
 (() => {
   'use strict';
 
+  // Стили и элементы создаются JavaScript.
   const style = document.createElement('style');
   style.textContent = `
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0; width: 100%; height: 100%; overflow: hidden;
-      background: radial-gradient(ellipse at 50% 42%, #10251d, #03060b 75%);
-      color: white; font-family: Georgia, serif;
-    }
-    #scene { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
-    #greeting {
-      position: fixed; top: 1%; left: 0; width: 100%;
-      padding: 0 10px; text-align: center; pointer-events: none;
-    }
-    #greeting small {
-      display: block; font: 600 clamp(10px, 2.4vw, 15px) Arial, sans-serif;
-      letter-spacing: .35em; color: #d9e8e4;
-    }
-    #greeting h1 {
-      margin: 8px 0 0; font-size: clamp(30px, 7vw, 62px);
-      line-height: 1.12; color: #fff1b7;
-      text-shadow: 0 0 8px #fff, 0 0 18px #d99a32;
-      animation: glow 4s ease-in-out infinite alternate;
-    }
-    #greeting p {
-      margin: 24px 0 0; transform: translateY(3vh);
-      font-size: clamp(17px, 4vw, 23px); letter-spacing: .4em;
-      color: #e8ce91; text-shadow: 0 0 10px rgba(232,206,145,.45);
-    }
-    @keyframes glow { to { filter: brightness(1.12); } }
-    @media (prefers-reduced-motion: reduce) { #greeting h1 { animation: none; } }
+    *{box-sizing:border-box}
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#10251d,#03060b 75%);color:white;font-family:Georgia,serif}
+    #scene{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+    #greeting{position:fixed;top:1%;left:0;width:100%;padding:0 10px;text-align:center;pointer-events:none}
+    #greeting small{display:block;font:600 clamp(10px,2.4vw,15px) Arial,sans-serif;letter-spacing:.35em;color:#d9e8e4}
+    #greeting h1{margin:8px 0 0;font-size:clamp(30px,7vw,62px);line-height:1.12;color:#fff1b7;text-shadow:0 0 8px #fff,0 0 18px #d99a32;animation:glow 4s ease-in-out infinite alternate}
+    #greeting p{margin:24px 0 0;transform:translateY(3vh);font-size:clamp(17px,4vw,23px);letter-spacing:.4em;color:#e8ce91;text-shadow:0 0 10px rgba(232,206,145,.45)}
+    @keyframes glow{to{filter:brightness(1.12)}}
+    @media(prefers-reduced-motion:reduce){#greeting h1{animation:none}}
   `;
   document.head.appendChild(style);
 
@@ -58,184 +34,182 @@
   greeting.innerHTML = '<small>ПУСТЬ СБУДУТСЯ МЕЧТЫ</small><h1>С Новым годом!</h1><p>✨ 2027 ✨</p>';
   document.body.appendChild(greeting);
 
-  const ctx = canvas.getContext('2d', { alpha: true });
+  // desynchronized уменьшает задержку вывода там, где браузер поддерживает режим.
+  const ctx = canvas.getContext('2d', { alpha:true, desynchronized:true });
   const treeCanvas = document.createElement('canvas');
-  const treeCtx = treeCanvas.getContext('2d');
+  const treeCtx = treeCanvas.getContext('2d', { alpha:true });
   const touchCanvas = document.createElement('canvas');
-  const touchCtx = touchCanvas.getContext('2d');
+  const touchCtx = touchCanvas.getContext('2d', { alpha:true });
 
-  let width = 0, height = 0, dpr = 1, elapsed = 0, lastTime = 0;
-  let snow = [], stars = [], lights = [], symbols = [];
-  let touchUntil = 0;
-  const random = (min, max) => min + Math.random() * (max - min);
+  let width=0,height=0,dpr=1,elapsed=0,lastTime=0,rafId=0;
+  let snow=[],stars=[],lights=[],symbols=[];
+  let touchUntil=0,lastTouchPaint=0;
+  let pageVisible=!document.hidden;
+  const random=(min,max)=>min+Math.random()*(max-min);
+  const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const lowPower=(navigator.hardwareConcurrency && navigator.hardwareConcurrency<=4) ||
+                 (navigator.deviceMemory && navigator.deviceMemory<=4);
+  const MAX_DPR=lowPower?.85:1;
 
-  function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 1.1);
-    width = window.innerWidth;
-    height = window.innerHeight;
-
-    for (const layer of [canvas, treeCanvas, touchCanvas]) {
-      layer.width = Math.round(width * dpr);
-      layer.height = Math.round(height * dpr);
+  function resize(){
+    const nextWidth=window.innerWidth,nextHeight=window.innerHeight;
+    if(nextWidth===width && nextHeight===height && canvas.width) return;
+    width=nextWidth;height=nextHeight;
+    dpr=Math.min(window.devicePixelRatio||1,MAX_DPR);
+    for(const layer of [canvas,treeCanvas,touchCanvas]){
+      layer.width=Math.max(1,Math.round(width*dpr));
+      layer.height=Math.max(1,Math.round(height*dpr));
     }
-    for (const context of [ctx, treeCtx, touchCtx]) {
-      context.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
+    for(const context of [ctx,treeCtx,touchCtx]) context.setTransform(dpr,0,0,dpr,0,0);
 
-    snow = []; stars = []; lights = []; symbols = [];
-    const centerX = width / 2;
-    const top = height * .24;
-    const base = height * .8;
-    const spread = Math.min(width * .34, 175);
+    snow=[];stars=[];lights=[];symbols=[];
+    const cx=width/2,top=height*.24,base=height*.8;
+    const spread=Math.min(width*.34,175);
 
-    for (let row = 0; row < 30; row++) {
-      const y = top + (base - top) * row / 30;
-      const halfWidth = spread * row / 30;
-      const count = Math.max(2, Math.floor(halfWidth * 2 / 11));
-
-      for (let col = 0; col < count; col++) {
-        const item = {
-          x: centerX + random(-halfWidth, halfWidth),
-          y: y + random(-2, 2),
-          char: '01アイ✦＊+'[Math.floor(random(0, 7))],
-          size: random(9, 12)
-        };
+    // Ёлка рисуется один раз в отдельный canvas, а не заново каждый кадр.
+    for(let row=0;row<28;row++){
+      const y=top+(base-top)*row/28;
+      const half=spread*row/28;
+      const count=Math.max(2,Math.floor(half*2/13));
+      for(let col=0;col<count;col++){
+        const item={x:cx+random(-half,half),y:y+random(-2,2),char:'01アイ✦＊+'[Math.floor(random(0,7))],size:random(9,12)};
         symbols.push(item);
-        treeCtx.font = item.size + 'px monospace';
-        treeCtx.textAlign = 'center';
-        treeCtx.fillStyle = 'rgba(90,255,140,.82)';
-        treeCtx.fillText(item.char, item.x, item.y);
+        treeCtx.font=item.size+'px monospace';
+        treeCtx.textAlign='center';
+        treeCtx.fillStyle='rgba(90,255,140,.82)';
+        treeCtx.fillText(item.char,item.x,item.y);
       }
     }
 
-    const colors = ['#ff405c', '#ffd45a', '#5edbff', '#ff8ce8'];
-    for (let i = 0; i < 30; i++) {
-      const y = random(top, base);
-      const halfWidth = spread * (y - top) / (base - top);
-      lights.push({
-        x: centerX + random(-halfWidth, halfWidth),
-        y, color: colors[i % colors.length], phase: random(0, 7)
-      });
+    const colors=['#ff405c','#ffd45a','#5edbff','#ff8ce8'];
+    for(let i=0;i<22;i++){
+      const y=random(top,base),half=spread*(y-top)/(base-top);
+      lights.push({x:cx+random(-half,half),y,color:colors[i%4],phase:random(0,7)});
     }
-
-    for (let i = 0; i < 26; i++) {
-      stars.push({ x: random(0, width), y: random(0, height), radius: random(.5, 1.1), phase: random(0, 7) });
-    }
-    for (let i = 0; i < 22; i++) {
-      snow.push({ x: random(0, width), y: random(0, height), radius: random(.7, 1.5), speed: random(10, 22), drift: random(.5, 1.5) });
-    }
-    touchUntil = 0;
+    for(let i=0;i<18;i++) stars.push({x:random(0,width),y:random(0,height),size:random(.6,1.1),phase:random(0,7)});
+    for(let i=0;i<16;i++) snow.push({x:random(0,width),y:random(0,height),radius:random(.7,1.4),speed:random(10,20),drift:random(.5,1.5)});
+    touchCtx.clearRect(0,0,width,height);
+    touchUntil=0;lastTouchPaint=0;
   }
 
-  function paintTouch(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    const radius = 160;
-
-    touchCtx.clearRect(0, 0, width, height);
-    for (const item of symbols) {
-      const dx = item.x - x;
-      const dy = item.y - y;
-      const distance = Math.hypot(dx, dy);
-      if (distance >= radius) continue;
-
-      const power = 1 - distance / radius;
-      touchCtx.font = item.size + 'px monospace';
-      touchCtx.textAlign = 'center';
-      touchCtx.globalAlpha = .7 + power * .3;
-      touchCtx.fillStyle = 'hsl(' +
-        ((performance.now() * .025 + item.x * 1.7 + item.y * .35) % 360) +
-        ' 95% ' + (60 + power * 12) + '%)';
-      touchCtx.fillText(item.char, item.x, item.y);
+  // Частые события пальца объединяются: не перерисовываем слой десятки раз за кадр.
+  function paintTouch(clientX,clientY,force=false){
+    const now=performance.now();
+    if(!force && now-lastTouchPaint<32) return;
+    lastTouchPaint=now;
+    const rect=canvas.getBoundingClientRect();
+    const px=clientX-rect.left,py=clientY-rect.top,radius=160,radiusSq=radius*radius;
+    touchCtx.clearRect(0,0,width,height);
+    for(const item of symbols){
+      const dx=item.x-px,dy=item.y-py,distSq=dx*dx+dy*dy;
+      if(distSq>=radiusSq) continue;
+      const power=1-Math.sqrt(distSq)/radius;
+      touchCtx.font=item.size+'px monospace';
+      touchCtx.textAlign='center';
+      touchCtx.globalAlpha=.7+power*.3;
+      touchCtx.fillStyle='hsl('+((now*.025+item.x*1.7+item.y*.35)%360)+' 95% '+(60+power*12)+'%)';
+      touchCtx.fillText(item.char,item.x,item.y);
     }
-    touchCtx.globalAlpha = 1;
-    touchUntil = performance.now() + 850;
+    touchCtx.globalAlpha=1;
+    touchUntil=now+850;
   }
 
-  canvas.addEventListener('pointerdown', event => paintTouch(event.clientX, event.clientY), { passive: true });
-  canvas.addEventListener('pointermove', event => {
-    if (event.pointerType === 'touch' || event.buttons) paintTouch(event.clientX, event.clientY);
-  }, { passive: true });
+  canvas.addEventListener('pointerdown',e=>paintTouch(e.clientX,e.clientY,true),{passive:true});
+  canvas.addEventListener('pointermove',e=>{
+    if(e.pointerType==='touch'||e.buttons) paintTouch(e.clientX,e.clientY);
+  },{passive:true});
 
-  function animate(timestamp) {
-    requestAnimationFrame(animate);
-    const delta = Math.min((timestamp - lastTime) / 1000 || 0, .033);
-    lastTime = timestamp;
-    elapsed += delta;
+  function render(timestamp){
+    if(!pageVisible) return;
+    rafId=requestAnimationFrame(render);
+    const delta=Math.min((timestamp-lastTime)/1000||0,.033);
+    lastTime=timestamp;
+    elapsed+=reduceMotion?0:delta;
 
-    ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = '#dcefff';
-    for (const star of stars) {
-      ctx.globalAlpha = .38 + .25 * (.5 + .5 * Math.sin(elapsed * 1.1 + star.phase));
-      ctx.fillRect(star.x, star.y, star.radius, star.radius);
+    ctx.clearRect(0,0,width,height);
+
+    // Мелкие звёзды объединены в один проход.
+    ctx.fillStyle='#dcefff';
+    for(const star of stars){
+      ctx.globalAlpha=.38+.25*(.5+.5*Math.sin(elapsed*1.1+star.phase));
+      ctx.fillRect(star.x,star.y,star.size,star.size);
+    }
+    ctx.globalAlpha=1;
+    ctx.drawImage(treeCanvas,0,0,width,height);
+
+    const fade=Math.max(0,Math.min(1,(touchUntil-timestamp)/300));
+    if(fade>0){
+      ctx.globalAlpha=fade;
+      ctx.drawImage(touchCanvas,0,0,width,height);
+      ctx.globalAlpha=1;
     }
 
-    ctx.globalAlpha = 1;
-    ctx.drawImage(treeCanvas, 0, 0, width, height);
-
-    const fade = Math.max(0, Math.min(1, (touchUntil - performance.now()) / 300));
-    if (fade > 0) {
-      ctx.globalAlpha = fade;
-      ctx.drawImage(touchCanvas, 0, 0, width, height);
-      ctx.globalAlpha = 1;
-    }
-
-    for (const light of lights) {
-      const pulse = .65 + .25 * Math.sin(elapsed * 1.6 + light.phase);
-      ctx.globalAlpha = .55 + pulse * .3;
-      ctx.fillStyle = light.color;
+    for(const light of lights){
+      const pulse=.65+.25*Math.sin(elapsed*1.6+light.phase);
+      ctx.globalAlpha=.55+pulse*.3;
+      ctx.fillStyle=light.color;
       ctx.beginPath();
-      ctx.arc(light.x, light.y, 1.25 + pulse, 0, Math.PI * 2);
+      ctx.arc(light.x,light.y,1.25+pulse,0,Math.PI*2);
       ctx.fill();
     }
 
-    ctx.globalAlpha = 1;
-    const centerX = width / 2;
-    const treeTop = height * .24;
-    const treeBase = height * .8;
-
+    ctx.globalAlpha=1;
+    const cx=width/2,top=height*.24,base=height*.8;
+    // Вращающаяся звезда без теней на каждом отдельном объекте.
     ctx.save();
-    ctx.translate(centerX, treeTop - 12);
-    ctx.rotate(elapsed * .08);
-    ctx.fillStyle = '#fff0a0';
-    ctx.shadowColor = '#ffdc70';
-    ctx.shadowBlur = 6;
+    ctx.translate(cx,top-12);
+    ctx.rotate(elapsed*.08);
+    ctx.fillStyle='#fff0a0';
+    ctx.shadowColor='#ffdc70';
+    ctx.shadowBlur=6;
     ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const angle = -Math.PI / 2 + i * Math.PI / 5;
-      const radius = i % 2 ? 7 : 14;
-      ctx.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
+    for(let i=0;i<10;i++){
+      const angle=-Math.PI/2+i*Math.PI/5,r=i%2?7:14;
+      ctx.lineTo(Math.cos(angle)*r,Math.sin(angle)*r);
     }
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-    ctx.shadowBlur = 0;
+    ctx.closePath();ctx.fill();ctx.restore();
+    ctx.shadowBlur=0;
 
-    ctx.fillStyle = '#986039';
-    ctx.fillRect(centerX - 6, treeBase, 12, 25);
-    ctx.fillStyle = 'rgba(255,255,255,.78)';
+    ctx.fillStyle='#986039';
+    ctx.fillRect(cx-6,base,12,25);
+    ctx.fillStyle='rgba(255,255,255,.78)';
     ctx.beginPath();
-    for (const flake of snow) {
-      flake.y += flake.speed * delta;
-      flake.x += Math.sin(elapsed * flake.drift + flake.y * .012) * 4 * delta;
-      if (flake.y > height) {
-        flake.y = -4;
-        flake.x = random(0, width);
-      }
-      ctx.moveTo(flake.x + flake.radius, flake.y);
-      ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+    for(const flake of snow){
+      flake.y+=flake.speed*delta;
+      flake.x+=Math.sin(elapsed*flake.drift+flake.y*.012)*4*delta;
+      if(flake.y>height){flake.y=-4;flake.x=random(0,width);}
+      ctx.moveTo(flake.x+flake.radius,flake.y);
+      ctx.arc(flake.x,flake.y,flake.radius,0,Math.PI*2);
     }
     ctx.fill();
   }
 
-  window.addEventListener('resize', resize, { passive: true });
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) lastTime = 0;
+  function startAnimation(){
+    if(!pageVisible||rafId) return;
+    lastTime=0;
+    rafId=requestAnimationFrame(render);
+  }
+  function stopAnimation(){
+    if(rafId){cancelAnimationFrame(rafId);rafId=0;}
+  }
+
+  let resizeFrame=0;
+  window.addEventListener('resize',()=>{
+    if(resizeFrame) cancelAnimationFrame(resizeFrame);
+    resizeFrame=requestAnimationFrame(()=>{
+      resizeFrame=0;
+      resize();
+    });
+  },{passive:true});
+
+  document.addEventListener('visibilitychange',()=>{
+    pageVisible=!document.hidden;
+    if(pageVisible) startAnimation();
+    else stopAnimation();
   });
 
   resize();
-  requestAnimationFrame(animate);
+  startAnimation();
 })();
 </script>
 </body>
