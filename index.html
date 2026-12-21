@@ -24,7 +24,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 const c=document.querySelector('#c'),x=c.getContext('2d',{alpha:true});
 const tree=document.createElement('canvas'),tx=tree.getContext('2d');
 let w=0,h=0,dpr=1,snow=[],stars=[],lights=[],symbols=[],t=0,last=0;
-let finger={x:-1000,y:-1000,active:false};
+let finger={x:-1000,y:-1000,down:false,until:0};
 const rnd=(a,b)=>a+Math.random()*(b-a);
 function resize(){
  dpr=Math.min(devicePixelRatio||1,1.25);w=innerWidth;h=innerHeight;
@@ -33,7 +33,6 @@ function resize(){
  tree.width=c.width;tree.height=c.height;tx.setTransform(dpr,0,0,dpr,0,0);
  snow=[];stars=[];lights=[];symbols=[];
  const cx=w/2,top=h*.24,base=h*.8,spread=Math.min(w*.34,175);
- // Статичная основа дерева хранится в отдельном слое для экономии кадров.
  for(let i=0;i<30;i++){
   const y=top+(base-top)*i/30,half=spread*i/30;
   const count=Math.max(2,Math.floor(half*2/11));
@@ -52,15 +51,21 @@ function resize(){
  for(let i=0;i<48;i++)stars.push({x:rnd(0,w),y:rnd(0,h),r:rnd(.5,1.2),p:rnd(0,7)});
  for(let i=0;i<36;i++)snow.push({x:rnd(0,w),y:rnd(0,h),r:rnd(.7,1.6),v:rnd(12,27)});
 }
-function setFinger(e){
+function trackPointer(e){
  const r=c.getBoundingClientRect();
- finger.x=e.clientX-r.left;finger.y=e.clientY-r.top;finger.active=true;
+ finger.x=e.clientX-r.left;finger.y=e.clientY-r.top;
+ finger.until=performance.now()+950;
 }
-c.addEventListener('pointerdown',e=>{setFinger(e);c.setPointerCapture(e.pointerId)});
-c.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||e.buttons)setFinger(e)});
-c.addEventListener('pointerup',()=>{finger.active=false});
-c.addEventListener('pointercancel',()=>{finger.active=false});
-c.addEventListener('pointerleave',()=>{finger.active=false});
+c.addEventListener('pointerdown',e=>{
+ finger.down=true;trackPointer(e);
+ try{c.setPointerCapture(e.pointerId)}catch(_){}
+});
+c.addEventListener('pointermove',e=>{
+ if(finger.down)trackPointer(e);
+});
+function stopTouch(){finger.down=false;finger.until=performance.now()+950}
+c.addEventListener('pointerup',stopTouch);
+c.addEventListener('pointercancel',stopTouch);
 function draw(ms){
  requestAnimationFrame(draw);
  if(ms-last<33)return;
@@ -71,17 +76,18 @@ function draw(ms){
   x.fillStyle='rgba(220,240,255,'+a+')';x.fillRect(s.x,s.y,s.r,s.r);
  }
  x.drawImage(tree,0,0,w,h);
- // Под пальцем символы вспыхивают разными цветами, остальные остаются зелёными.
- if(finger.active){
-  const radius=76;
+ // Цветной след остаётся на секунду после касания, чтобы эффект был заметен на телефоне.
+ const age=Math.max(0,(finger.until-performance.now())/950);
+ if(age>0){
+  const radius=105;
   for(const p of symbols){
-   const dx=p.x-finger.x,dy=p.y-finger.y,dist=Math.hypot(dx,dy);
+   const dist=Math.hypot(p.x-finger.x,p.y-finger.y);
    if(dist<radius){
-    const power=1-dist/radius;
+    const power=(1-dist/radius)*age;
     x.save();x.font=p.size+'px monospace';x.textAlign='center';
-    x.globalAlpha=.35+power*.65;
-    x.fillStyle='hsl('+((t*95+p.x*1.7+p.y*.35)%360)+' 100% '+(58+power*20)+'%)';
-    x.shadowColor=x.fillStyle;x.shadowBlur=5+power*12;
+    x.globalAlpha=Math.min(1,.25+power*.95);
+    x.fillStyle='hsl('+((t*105+p.x*1.7+p.y*.35)%360)+' 100% '+(58+power*18)+'%)';
+    x.shadowColor=x.fillStyle;x.shadowBlur=6+power*14;
     x.fillText(p.ch,p.x,p.y);x.restore();
    }
   }
