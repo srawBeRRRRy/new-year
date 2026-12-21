@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>С Новым годом!</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:radial-gradient(ellipse,#10251d,#03060b 75%);color:white;font-family:Georgia,serif}canvas{position:absolute;width:100%;height:100%}.g{position:absolute;top:8%;width:100%;text-align:center;pointer-events:none}.g small{letter-spacing:.4em;color:#d9e8e4}.g h1{font-size:clamp(30px,7vw,62px);color:#fff1b7;text-shadow:0 0 12px #fff,0 0 35px #d99a32;animation:p 3s infinite alternate}.g p{letter-spacing:.4em;color:#e8ce91}@keyframes p{to{filter:brightness(1.5)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="g"><small>ПУСТЬ СБУДУТСЯ МЕЧТЫ</small><h1>С Новым годом!</h1><p>✨ 2027 ✨</p></div>
+<script>
+const c=document.querySelector('#c'),x=c.getContext('2d');let w,h,pts=[],snow=[],stars=[],lights=[],t=0,last=0;
+function rnd(a,b){return a+Math.random()*(b-a)}
+function resize(){w=c.width=innerWidth;h=c.height=innerHeight;pts=[];snow=[];stars=[];lights=[];let cx=w/2,top=h*.24,base=h*.8,m=Math.min(w*.36,190);for(let i=0;i<55;i++){let y=top+(base-top)*i/55,half=m*i/55;for(let j=0;j<Math.max(2,half/5);j++)pts.push({x:cx+rnd(-half,half),y:y+rnd(-3,3),d:rnd(0,2),ch:'01アイ✦＊+'.charAt(Math.floor(rnd(0,8))),s:rnd(8,13)})}for(let i=0;i<100;i++){let y=rnd(top,base),half=m*(y-top)/(base-top);lights.push({x:cx+rnd(-half,half),y,col:['#ff405c','#ffd45a','#5edbff','#ff8ce8'][i%4],p:rnd(0,7)})}for(let i=0;i<130;i++)stars.push({x:rnd(0,w),y:rnd(0,h),r:rnd(.4,1.5),p:rnd(0,7)});for(let i=0;i<100;i++)snow.push({x:rnd(0,w),y:rnd(0,h),r:rnd(.7,2),v:rnd(15,40)})}
+function draw(ms){let dt=Math.min((ms-last)/1000||0,.04);last=ms;t+=dt;x.clearRect(0,0,w,h);for(let s of stars){x.fillStyle='rgba(220,240,255,'+(.3+.6*(.5+.5*Math.sin(t*2+s.p)))+')';x.fillRect(s.x,s.y,s.r,s.r)}let cx=w/2,top=h*.24,base=h*.8;for(let p of pts){let a=Math.min(1,Math.max(0,(t-p.d)/1.3));if(!a)continue;let q=.6+.4*Math.sin(t*3+p.x*.1);x.font=p.s+'px monospace';x.textAlign='center';x.shadowBlur=10*q;x.shadowColor='#20ff78';x.fillStyle='rgba(90,255,140,'+a*q+')';x.fillText(p.ch,p.x,p.y)}x.shadowBlur=0;for(let l of lights){let q=.4+.6*(.5+.5*Math.sin(t*3+l.p));x.beginPath();x.arc(l.x,l.y,2+q,0,7);x.fillStyle=l.col;x.shadowColor=l.col;x.shadowBlur=15*q;x.fill()}x.shadowBlur=0;x.save();x.translate(cx,top-12);x.rotate(t*.2);x.fillStyle='#fff0a0';x.shadowColor='#ffdc70';x.shadowBlur=25;x.beginPath();for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5,r=i%2?7:15;x.lineTo(Math.cos(a)*r,Math.sin(a)*r)}x.closePath();x.fill();x.restore();x.fillStyle='#986039';x.fillRect(cx-7,base,14,30);for(let f of snow){f.y+=f.v*dt;f.x+=Math.sin(t+f.y)*10*dt;if(f.y>h){f.y=-5;f.x=rnd(0,w)}x.fillStyle='#fff';x.beginPath();x.arc(f.x,f.y,f.r,0,7);x.fill()}requestAnimationFrame(draw)}
+addEventListener('resize',resize);resize();requestAnimationFrame(draw);
+</script>
+</body>
+</html>
