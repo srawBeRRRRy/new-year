@@ -92,25 +92,44 @@
     touchUntil=0;lastTouchPaint=0;
   }
 
-  // Частые события пальца объединяются: не перерисовываем слой десятки раз за кадр.
+  // При касании создаём цветной фильтр-маску поверх символов.
+  // Градиент окрашивает сами знаки, не меняя каждый знак отдельным цветом.
   function paintTouch(clientX,clientY,force=false){
     const now=performance.now();
     if(!force && now-lastTouchPaint<32) return;
     lastTouchPaint=now;
+
     const rect=canvas.getBoundingClientRect();
-    const px=clientX-rect.left,py=clientY-rect.top,radius=160,radiusSq=radius*radius;
+    const px=clientX-rect.left,py=clientY-rect.top;
+    const radius=160,radiusSq=radius*radius;
+
     touchCtx.clearRect(0,0,width,height);
+
+    // Сначала формируем маску только из символов рядом с пальцем.
     for(const item of symbols){
       const dx=item.x-px,dy=item.y-py,distSq=dx*dx+dy*dy;
       if(distSq>=radiusSq) continue;
       const power=1-Math.sqrt(distSq)/radius;
       touchCtx.font=item.size+'px monospace';
       touchCtx.textAlign='center';
-      touchCtx.globalAlpha=.7+power*.3;
-      touchCtx.fillStyle='hsl('+((now*.025+item.x*1.7+item.y*.35)%360)+' 95% '+(60+power*12)+'%)';
+      touchCtx.globalAlpha=.35+power*.65;
+      touchCtx.fillStyle='#fff';
       touchCtx.fillText(item.char,item.x,item.y);
     }
+
+    // Затем накладываем плавный радужный фильтр, ограниченный формой символов.
+    touchCtx.globalCompositeOperation='source-in';
+    const hue=(now*.035)%360;
+    const gradient=touchCtx.createRadialGradient(px,py,4,px,py,radius);
+    gradient.addColorStop(0,'hsl('+hue+' 100% 72%)');
+    gradient.addColorStop(.38,'hsl('+(hue+65)+' 100% 66%)');
+    gradient.addColorStop(.72,'hsl('+(hue+150)+' 100% 68%)');
+    gradient.addColorStop(1,'hsl('+(hue+230)+' 100% 62%)');
     touchCtx.globalAlpha=1;
+    touchCtx.fillStyle=gradient;
+    touchCtx.fillRect(0,0,width,height);
+    touchCtx.globalCompositeOperation='source-over';
+
     touchUntil=now+850;
   }
 
