@@ -2,17 +2,17 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#03060b">
 <title>С Новым годом!</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#10251d,#03060b 75%);color:white;font-family:Georgia,serif}
-canvas{position:absolute;inset:0;width:100%;height:100%}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .g{position:absolute;top:8%;width:100%;text-align:center;pointer-events:none;padding:0 10px}
 .g small{font:600 clamp(10px,2.4vw,15px) Arial,sans-serif;letter-spacing:.35em;color:#d9e8e4}
 .g h1{font-size:clamp(30px,7vw,62px);color:#fff1b7;text-shadow:0 0 10px #fff,0 0 26px #d99a32;animation:p 3s infinite alternate;margin-bottom:12px}
-.g p{letter-spacing:.4em;color:#e8ce91;margin-top:-10px}
+.g p{letter-spacing:.4em;color:#e8ce91;margin-top:-10px;transform:translateY(-22px)}
 @keyframes p{to{filter:brightness(1.18)}}
 @media(prefers-reduced-motion:reduce){.g h1{animation:none}}
 </style>
@@ -23,24 +23,26 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 <script>
 const c=document.querySelector('#c'),x=c.getContext('2d',{alpha:true});
 const tree=document.createElement('canvas'),tx=tree.getContext('2d');
-let w=0,h=0,dpr=1,snow=[],stars=[],lights=[],t=0,last=0;
+let w=0,h=0,dpr=1,snow=[],stars=[],lights=[],symbols=[],t=0,last=0;
+let finger={x:-1000,y:-1000,active:false};
 const rnd=(a,b)=>a+Math.random()*(b-a);
 function resize(){
  dpr=Math.min(devicePixelRatio||1,1.25);w=innerWidth;h=innerHeight;
  c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);
  x.setTransform(dpr,0,0,dpr,0,0);
  tree.width=c.width;tree.height=c.height;tx.setTransform(dpr,0,0,dpr,0,0);
- snow=[];stars=[];lights=[];
+ snow=[];stars=[];lights=[];symbols=[];
  const cx=w/2,top=h*.24,base=h*.8,spread=Math.min(w*.34,175);
- // Рисуем неподвижную часть ёлки один раз, а не на каждом кадре.
+ // Статичная основа дерева хранится в отдельном слое для экономии кадров.
  for(let i=0;i<30;i++){
   const y=top+(base-top)*i/30,half=spread*i/30;
   const count=Math.max(2,Math.floor(half*2/11));
   for(let j=0;j<count;j++){
    const px=cx+rnd(-half,half),py=y+rnd(-2,2);
-   tx.font=rnd(9,12)+'px monospace';tx.textAlign='center';
-   tx.fillStyle='rgba(90,255,140,.82)';
-   tx.fillText('01アイ✦＊+'[Math.floor(rnd(0,7))],px,py);
+   const ch='01アイ✦＊+'[Math.floor(rnd(0,7))],size=rnd(9,12);
+   symbols.push({x:px,y:py,ch,size});
+   tx.font=size+'px monospace';tx.textAlign='center';
+   tx.fillStyle='rgba(90,255,140,.82)';tx.fillText(ch,px,py);
   }
  }
  for(let i=0;i<42;i++){
@@ -50,6 +52,15 @@ function resize(){
  for(let i=0;i<48;i++)stars.push({x:rnd(0,w),y:rnd(0,h),r:rnd(.5,1.2),p:rnd(0,7)});
  for(let i=0;i<36;i++)snow.push({x:rnd(0,w),y:rnd(0,h),r:rnd(.7,1.6),v:rnd(12,27)});
 }
+function setFinger(e){
+ const r=c.getBoundingClientRect();
+ finger.x=e.clientX-r.left;finger.y=e.clientY-r.top;finger.active=true;
+}
+c.addEventListener('pointerdown',e=>{setFinger(e);c.setPointerCapture(e.pointerId)});
+c.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||e.buttons)setFinger(e)});
+c.addEventListener('pointerup',()=>{finger.active=false});
+c.addEventListener('pointercancel',()=>{finger.active=false});
+c.addEventListener('pointerleave',()=>{finger.active=false});
 function draw(ms){
  requestAnimationFrame(draw);
  if(ms-last<33)return;
@@ -60,6 +71,21 @@ function draw(ms){
   x.fillStyle='rgba(220,240,255,'+a+')';x.fillRect(s.x,s.y,s.r,s.r);
  }
  x.drawImage(tree,0,0,w,h);
+ // Под пальцем символы вспыхивают разными цветами, остальные остаются зелёными.
+ if(finger.active){
+  const radius=76;
+  for(const p of symbols){
+   const dx=p.x-finger.x,dy=p.y-finger.y,dist=Math.hypot(dx,dy);
+   if(dist<radius){
+    const power=1-dist/radius;
+    x.save();x.font=p.size+'px monospace';x.textAlign='center';
+    x.globalAlpha=.35+power*.65;
+    x.fillStyle='hsl('+((t*95+p.x*1.7+p.y*.35)%360)+' 100% '+(58+power*20)+'%)';
+    x.shadowColor=x.fillStyle;x.shadowBlur=5+power*12;
+    x.fillText(p.ch,p.x,p.y);x.restore();
+   }
+  }
+ }
  for(const l of lights){
   const q=.45+.55*(.5+.5*Math.sin(t*2.2+l.p));
   x.globalAlpha=.5+q*.5;x.fillStyle=l.col;
