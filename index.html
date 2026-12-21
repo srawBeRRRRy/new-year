@@ -23,24 +23,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 <script>
 const c=document.querySelector('#c'),x=c.getContext('2d',{alpha:true});
 const tree=document.createElement('canvas'),tx=tree.getContext('2d');
+const touchLayer=document.createElement('canvas'),hx=touchLayer.getContext('2d');
 let w=0,h=0,dpr=1,snow=[],stars=[],lights=[],symbols=[],t=0,last=0;
-let touch={x:-9999,y:-9999,until:0};
+let touchUntil=0,touchX=-9999,touchY=-9999;
 const rnd=(a,b)=>a+Math.random()*(b-a);
-function setTouch(clientX,clientY){
- const r=c.getBoundingClientRect();
- touch.x=clientX-r.left;touch.y=clientY-r.top;
- touch.until=performance.now()+1400;
-}
-c.addEventListener('pointerdown',e=>setTouch(e.clientX,e.clientY),{passive:true});
-c.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||e.buttons)setTouch(e.clientX,e.clientY)},{passive:true});
-// Резервный обработчик для браузеров, где Pointer Events на canvas работают нестабильно.
-c.addEventListener('touchstart',e=>{if(e.touches.length){const q=e.touches[0];setTouch(q.clientX,q.clientY)}},{passive:true});
-c.addEventListener('touchmove',e=>{if(e.touches.length){const q=e.touches[0];setTouch(q.clientX,q.clientY)}},{passive:true});
 function resize(){
- dpr=Math.min(devicePixelRatio||1,1.25);w=innerWidth;h=innerHeight;
- c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);
- x.setTransform(dpr,0,0,dpr,0,0);
- tree.width=c.width;tree.height=c.height;tx.setTransform(dpr,0,0,dpr,0,0);
+ dpr=Math.min(devicePixelRatio||1,1.15);w=innerWidth;h=innerHeight;
+ for(const cv of [c,tree,touchLayer]){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
+ x.setTransform(dpr,0,0,dpr,0,0);tx.setTransform(dpr,0,0,dpr,0,0);hx.setTransform(dpr,0,0,dpr,0,0);
  snow=[];stars=[];lights=[];symbols=[];
  const cx=w/2,top=h*.24,base=h*.8,spread=Math.min(w*.34,175);
  for(let i=0;i<30;i++){
@@ -50,62 +40,68 @@ function resize(){
    const px=cx+rnd(-half,half),py=y+rnd(-2,2);
    const ch='01アイ✦＊+'[Math.floor(rnd(0,7))],size=rnd(9,12);
    symbols.push({x:px,y:py,ch,size});
-   tx.font=size+'px monospace';tx.textAlign='center';
-   tx.fillStyle='rgba(90,255,140,.82)';tx.fillText(ch,px,py);
+   tx.font=size+'px monospace';tx.textAlign='center';tx.fillStyle='rgba(90,255,140,.82)';tx.fillText(ch,px,py);
   }
  }
- for(let i=0;i<42;i++){
+ for(let i=0;i<34;i++){
   const y=rnd(top,base),half=spread*(y-top)/(base-top);
   lights.push({x:cx+rnd(-half,half),y,col:['#ff405c','#ffd45a','#5edbff','#ff8ce8'][i%4],p:rnd(0,7)});
  }
- for(let i=0;i<48;i++)stars.push({x:rnd(0,w),y:rnd(0,h),r:rnd(.5,1.2),p:rnd(0,7)});
- for(let i=0;i<36;i++)snow.push({x:rnd(0,w),y:rnd(0,h),r:rnd(.7,1.6),v:rnd(12,27)});
+ for(let i=0;i<32;i++)stars.push({x:rnd(0,w),y:rnd(0,h),r:rnd(.5,1.1),p:rnd(0,7)});
+ for(let i=0;i<28;i++)snow.push({x:rnd(0,w),y:rnd(0,h),r:rnd(.7,1.5),v:rnd(12,25)});
+ touchUntil=0;
 }
+function paintTouch(clientX,clientY){
+ const r=c.getBoundingClientRect();touchX=clientX-r.left;touchY=clientY-r.top;
+ hx.clearRect(0,0,w,h);
+ const radius=160;
+ // Рисуем цветной след один раз на событие касания, а не заново каждый кадр.
+ for(const p of symbols){
+  const dist=Math.hypot(p.x-touchX,p.y-touchY);
+  if(dist<radius){
+   const power=1-dist/radius;
+   hx.font=p.size+'px monospace';hx.textAlign='center';
+   hx.globalAlpha=.55+power*.45;
+   hx.fillStyle='hsl('+((performance.now()*.035+p.x*1.7+p.y*.35)%360)+' 100% '+(58+power*15)+'%)';
+   hx.shadowColor=hx.fillStyle;hx.shadowBlur=5+power*8;
+   hx.fillText(p.ch,p.x,p.y);
+  }
+ }
+ hx.globalAlpha=1;hx.shadowBlur=0;
+ hx.strokeStyle='rgba(125,255,240,.7)';hx.lineWidth=1.5;
+ hx.beginPath();hx.arc(touchX,touchY,22,0,Math.PI*2);hx.stroke();
+ touchUntil=performance.now()+900;
+}
+c.addEventListener('pointerdown',e=>paintTouch(e.clientX,e.clientY),{passive:true});
+c.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||e.buttons)paintTouch(e.clientX,e.clientY)},{passive:true});
+c.addEventListener('touchstart',e=>{if(e.touches.length){const p=e.touches[0];paintTouch(p.clientX,p.clientY)}},{passive:true});
+c.addEventListener('touchmove',e=>{if(e.touches.length){const p=e.touches[0];paintTouch(p.clientX,p.clientY)}},{passive:true});
 function draw(ms){
  requestAnimationFrame(draw);
- if(ms-last<33)return;
- const dt=Math.min((ms-last)/1000||0,.05);last=ms;t+=dt;
+ const dt=Math.min((ms-last)/1000||0,.04);last=ms;t+=dt;
  x.clearRect(0,0,w,h);
  for(const s of stars){
-  const a=.3+.4*(.5+.5*Math.sin(t*1.3+s.p));
-  x.fillStyle='rgba(220,240,255,'+a+')';x.fillRect(s.x,s.y,s.r,s.r);
+  const a=.38+.28*(.5+.5*Math.sin(t*1.1+s.p));
+  x.globalAlpha=a;x.fillStyle='#dcf0ff';x.fillRect(s.x,s.y,s.r,s.r);
  }
- x.drawImage(tree,0,0,w,h);
- // Перекрашиваем символы поверх зелёного слоя в широкой зоне вокруг последнего касания.
- const age=Math.max(0,(touch.until-performance.now())/1400);
- if(age>0){
-  const radius=175;
-  for(const p of symbols){
-   const dist=Math.hypot(p.x-touch.x,p.y-touch.y);
-   if(dist<radius){
-    const power=(1-dist/radius)*age;
-    x.save();x.font=p.size+'px monospace';x.textAlign='center';
-    x.globalAlpha=Math.min(1,.65+power*.35);
-    x.fillStyle='hsl('+((t*90+p.x*1.7+p.y*.35)%360)+' 100% '+(55+power*20)+'%)';
-    x.shadowColor=x.fillStyle;x.shadowBlur=8+power*15;
-    x.fillText(p.ch,p.x,p.y);x.restore();
-   }
-  }
-  // Небольшой цветной ореол показывает, что касание распознано.
-  x.save();x.globalAlpha=.12*age;x.strokeStyle='#7dfff0';x.lineWidth=1.5;
-  x.beginPath();x.arc(touch.x,touch.y,20+(1-age)*18,0,Math.PI*2);x.stroke();x.restore();
- }
+ x.globalAlpha=1;x.drawImage(tree,0,0,w,h);
+ const fade=Math.max(0,Math.min(1,(touchUntil-performance.now())/350));
+ if(fade>0){x.globalAlpha=fade;x.drawImage(touchLayer,0,0,w,h);x.globalAlpha=1}
  for(const l of lights){
-  const q=.45+.55*(.5+.5*Math.sin(t*2.2+l.p));
-  x.globalAlpha=.5+q*.5;x.fillStyle=l.col;
-  x.beginPath();x.arc(l.x,l.y,1.4+q,0,Math.PI*2);x.fill();
+  const q=.55+.35*Math.sin(t*1.8+l.p);
+  x.globalAlpha=.55+q*.35;x.fillStyle=l.col;
+  x.beginPath();x.arc(l.x,l.y,1.3+q,0,Math.PI*2);x.fill();
  }
  x.globalAlpha=1;
  const cx=w/2,top=h*.24,base=h*.8;
- x.save();x.translate(cx,top-12);x.rotate(t*.12);
- x.fillStyle='#fff0a0';x.shadowColor='#ffdc70';x.shadowBlur=10;
- x.beginPath();
- for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?7:14;x.lineTo(Math.cos(a)*r,Math.sin(a)*r)}
+ x.save();x.translate(cx,top-12);x.rotate(t*.1);
+ x.fillStyle='#fff0a0';x.shadowColor='#ffdc70';x.shadowBlur=8;
+ x.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?7:14;x.lineTo(Math.cos(a)*r,Math.sin(a)*r)}
  x.closePath();x.fill();x.restore();x.shadowBlur=0;
  x.fillStyle='#986039';x.fillRect(cx-6,base,12,25);
  x.fillStyle='rgba(255,255,255,.8)';
  for(const f of snow){
-  f.y+=f.v*dt;f.x+=Math.sin(t+f.y*.02)*6*dt;
+  f.y+=f.v*dt;f.x+=Math.sin(t+f.y*.02)*5*dt;
   if(f.y>h){f.y=-5;f.x=rnd(0,w)}
   x.beginPath();x.arc(f.x,f.y,f.r,0,Math.PI*2);x.fill();
  }
