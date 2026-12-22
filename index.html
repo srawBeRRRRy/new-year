@@ -1,243 +1,159 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#03060b">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#03070b">
 <title>С Новым годом!</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden}
+body{background:radial-gradient(ellipse at 50% 48%,#102b22 0%,#07140f 42%,#03070b 100%);color:#fff;font-family:Georgia,serif}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:pan-y}
+#greeting{position:fixed;z-index:2;top:max(14px,env(safe-area-inset-top));left:0;width:100%;padding:0 12px;text-align:center;pointer-events:none}
+#greeting small{display:block;font:600 clamp(9px,2.2vw,14px)/1.4 Arial,sans-serif;letter-spacing:.32em;color:#d9e8e1;text-shadow:0 0 12px #9dcbb0}
+#greeting h1{margin:7px 0 0;font-size:clamp(29px,7vw,60px);line-height:1.08;color:#fff1bd;text-shadow:0 0 8px #fff,0 0 22px #d99a32;animation:glow 4s ease-in-out infinite alternate}
+#greeting p{margin:clamp(8px,2vh,18px) 0 0;font:500 clamp(13px,3vw,20px)/1.2 Arial,sans-serif;letter-spacing:.4em;color:#e8ce91;text-shadow:0 0 12px #e8ce9177}
+#hint{position:fixed;z-index:2;bottom:max(14px,env(safe-area-inset-bottom));left:0;width:100%;text-align:center;padding:0 12px;color:#dcece0a6;font:10px/1.5 Arial,sans-serif;letter-spacing:.14em;pointer-events:none}
+@keyframes glow{to{filter:brightness(1.13);text-shadow:0 0 12px #fff3c8,0 0 30px #f5be5caa}}
+@media(max-width:600px){#greeting{top:max(13px,env(safe-area-inset-top))}#greeting small{font-size:9px;letter-spacing:.24em}#greeting h1{font-size:clamp(28px,8vw,40px)}#greeting p{font-size:12px;margin-top:8px}#hint{font-size:9px}}
+@media(max-height:650px) and (orientation:landscape){#greeting{top:8px}#greeting h1{font-size:clamp(23px,5vw,36px)}#greeting p{margin-top:4px}}
+@media(prefers-reduced-motion:reduce){#greeting h1{animation:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
 </head>
 <body>
-<script>
+<canvas id="scene" aria-label="Трёхмерная новогодняя ёлка из светящихся символов"></canvas>
+<header id="greeting"><small>ПУСТЬ СБУДУТСЯ МЕЧТЫ</small><h1>С Новым годом!</h1><p>✦ 2027 ✦</p></header>
+<div id="hint">КОСНИСЬ ЁЛКИ — СИМВОЛЫ ЗАСИЯЮТ</div>
+<script type="module">
+import * as THREE from 'three';
 (() => {
-  'use strict';
-
-  // Стили и элементы создаются JavaScript.
-  const style = document.createElement('style');
-  style.textContent = `
-    *{box-sizing:border-box}
-    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#10251d,#03060b 75%);color:white;font-family:Georgia,serif}
-    #scene{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
-    #greeting{position:fixed;top:1%;left:0;width:100%;padding:0 10px;text-align:center;pointer-events:none}
-    #greeting small{display:block;font:600 clamp(10px,2.4vw,15px) Arial,sans-serif;letter-spacing:.35em;color:#d9e8e4}
-    #greeting h1{margin:8px 0 0;font-size:clamp(30px,7vw,62px);line-height:1.12;color:#fff1b7;text-shadow:0 0 8px #fff,0 0 18px #d99a32;animation:glow 4s ease-in-out infinite alternate}
-    #greeting p{margin:24px 0 0;transform:translateY(3vh);font-size:clamp(17px,4vw,23px);letter-spacing:.4em;color:#e8ce91;text-shadow:0 0 10px rgba(232,206,145,.45)}
-    @keyframes glow{to{filter:brightness(1.12)}}
-    @media(prefers-reduced-motion:reduce){#greeting h1{animation:none}}
-  `;
-  document.head.appendChild(style);
-
-  const canvas = document.createElement('canvas');
-  canvas.id = 'scene';
-  document.body.appendChild(canvas);
-  const greeting = document.createElement('div');
-  greeting.id = 'greeting';
-  greeting.innerHTML = '<small>ПУСТЬ СБУДУТСЯ МЕЧТЫ</small><h1>С Новым годом!</h1><p>✨ 2027 ✨</p>';
-  document.body.appendChild(greeting);
-
-  // desynchronized уменьшает задержку вывода там, где браузер поддерживает режим.
-  const ctx = canvas.getContext('2d', { alpha:true, desynchronized:true });
-  const treeCanvas = document.createElement('canvas');
-  const treeCtx = treeCanvas.getContext('2d', { alpha:true });
-  const touchCanvas = document.createElement('canvas');
-  const touchCtx = touchCanvas.getContext('2d', { alpha:true });
-
-  let width=0,height=0,dpr=1,elapsed=0,lastTime=0,rafId=0;
-  let snow=[],stars=[],lights=[],symbols=[];
-  let touchUntil=0,lastTouchPaint=0;
-  let pageVisible=!document.hidden;
-  const random=(min,max)=>min+Math.random()*(max-min);
-  const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const lowPower=(navigator.hardwareConcurrency && navigator.hardwareConcurrency<=4) ||
-                 (navigator.deviceMemory && navigator.deviceMemory<=4);
-  const MAX_DPR=lowPower?.85:1;
-
-  function resize(){
-    const nextWidth=window.innerWidth,nextHeight=window.innerHeight;
-    if(nextWidth===width && nextHeight===height && canvas.width) return;
-    width=nextWidth;height=nextHeight;
-    dpr=Math.min(window.devicePixelRatio||1,MAX_DPR);
-    for(const layer of [canvas,treeCanvas,touchCanvas]){
-      layer.width=Math.max(1,Math.round(width*dpr));
-      layer.height=Math.max(1,Math.round(height*dpr));
-    }
-    for(const context of [ctx,treeCtx,touchCtx]) context.setTransform(dpr,0,0,dpr,0,0);
-
-    snow=[];stars=[];lights=[];symbols=[];
-    const cx=width/2,top=height*.24,base=height*.8;
-    const spread=Math.min(width*.34,175);
-
-    // Ёлка рисуется один раз в отдельный canvas, а не заново каждый кадр.
-    for(let row=0;row<28;row++){
-      const y=top+(base-top)*row/28;
-      const half=spread*row/28;
-      const count=Math.max(2,Math.floor(half*2/13));
-      for(let col=0;col<count;col++){
-        const item={x:cx+random(-half,half),y:y+random(-2,2),char:'01アイ✦＊+'[Math.floor(random(0,7))],size:random(9,12)};
-        symbols.push(item);
-        treeCtx.font=item.size+'px monospace';
-        treeCtx.textAlign='center';
-        treeCtx.fillStyle='rgba(90,255,140,.82)';
-        treeCtx.fillText(item.char,item.x,item.y);
-      }
-    }
-
-    const colors=['#ff405c','#ffd45a','#5edbff','#ff8ce8'];
-    for(let i=0;i<22;i++){
-      const y=random(top,base),half=spread*(y-top)/(base-top);
-      lights.push({x:cx+random(-half,half),y,color:colors[i%4],phase:random(0,7)});
-    }
-    for(let i=0;i<18;i++) stars.push({x:random(0,width),y:random(0,height),size:random(.6,1.1),phase:random(0,7)});
-    for(let i=0;i<16;i++) snow.push({x:random(0,width),y:random(0,height),radius:random(.7,1.4),speed:random(10,20),drift:random(.5,1.5)});
-    touchCtx.clearRect(0,0,width,height);
-    touchRect=null;
-    touchUntil=0;lastTouchPaint=0;
-  }
-
-  // Локальная маска: копируем только фрагмент готовой ёлки вокруг пальца.
-  // Градиент окрашивает пиксели символов, не перерисовывая каждый знак.
-  let touchRect=null;
-  function paintTouch(clientX,clientY,force=false){
-    const now=performance.now();
-    if(!force && now-lastTouchPaint<32) return;
-    lastTouchPaint=now;
-
-    const bounds=canvas.getBoundingClientRect();
-    const px=clientX-bounds.left,py=clientY-bounds.top;
-    const radius=160;
-    const left=Math.max(0,px-radius),top=Math.max(0,py-radius);
-    const right=Math.min(width,px+radius),bottom=Math.min(height,py+radius);
-    const rect={x:left,y:top,w:right-left,h:bottom-top};
-    if(rect.w<=0||rect.h<=0) return;
-
-    // Удаляем предыдущий след только в его небольшой области.
-    if(touchRect){
-      touchCtx.clearRect(touchRect.x,touchRect.y,touchRect.w,touchRect.h);
-    }
-
-    // Берём уже готовые пиксели ёлки — только внутри локальной области.
-    const sx=Math.round(rect.x*dpr),sy=Math.round(rect.y*dpr);
-    const sw=Math.max(1,Math.round(rect.w*dpr));
-    const sh=Math.max(1,Math.round(rect.h*dpr));
-    touchCtx.drawImage(treeCanvas,sx,sy,sw,sh,rect.x,rect.y,rect.w,rect.h);
-
-    // source-atop ограничивает градиент непрозрачными пикселями символов.
-    touchCtx.globalCompositeOperation='source-atop';
-    const hue=(now*.035)%360;
-    const gradient=touchCtx.createRadialGradient(px,py,4,px,py,radius);
-    gradient.addColorStop(0,'hsla('+hue+',100%,72%,.98)');
-    gradient.addColorStop(.38,'hsla('+(hue+65)+',100%,66%,.94)');
-    gradient.addColorStop(.72,'hsla('+(hue+150)+',100%,68%,.82)');
-    gradient.addColorStop(1,'hsla('+(hue+230)+',100%,62%,.55)');
-    touchCtx.fillStyle=gradient;
-    touchCtx.fillRect(rect.x,rect.y,rect.w,rect.h);
-    touchCtx.globalCompositeOperation='source-over';
-
-    touchRect=rect;
-    touchUntil=now+850;
-  }
-
-  canvas.addEventListener('pointerdown',e=>paintTouch(e.clientX,e.clientY,true),{passive:true});
-  canvas.addEventListener('pointermove',e=>{
-    if(e.pointerType==='touch'||e.buttons) paintTouch(e.clientX,e.clientY);
-  },{passive:true});
-
-  function render(timestamp){
-    if(!pageVisible) return;
-    rafId=requestAnimationFrame(render);
-    const delta=Math.min((timestamp-lastTime)/1000||0,.033);
-    lastTime=timestamp;
-    elapsed+=reduceMotion?0:delta;
-
-    ctx.clearRect(0,0,width,height);
-
-    // Мелкие звёзды объединены в один проход.
-    ctx.fillStyle='#dcefff';
-    for(const star of stars){
-      ctx.globalAlpha=.38+.25*(.5+.5*Math.sin(elapsed*1.1+star.phase));
-      ctx.fillRect(star.x,star.y,star.size,star.size);
-    }
-    ctx.globalAlpha=1;
-    ctx.drawImage(treeCanvas,0,0,width,height);
-
-    const fade=Math.max(0,Math.min(1,(touchUntil-timestamp)/300));
-    if(fade>0 && touchRect){
-      ctx.globalAlpha=fade;
-      const r=touchRect;
-      ctx.drawImage(
-        touchCanvas,
-        Math.round(r.x*dpr),Math.round(r.y*dpr),
-        Math.max(1,Math.round(r.w*dpr)),Math.max(1,Math.round(r.h*dpr)),
-        r.x,r.y,r.w,r.h
-      );
-      ctx.globalAlpha=1;
-    }
-
-    for(const light of lights){
-      const pulse=.65+.25*Math.sin(elapsed*1.6+light.phase);
-      ctx.globalAlpha=.55+pulse*.3;
-      ctx.fillStyle=light.color;
-      ctx.beginPath();
-      ctx.arc(light.x,light.y,1.25+pulse,0,Math.PI*2);
-      ctx.fill();
-    }
-
-    ctx.globalAlpha=1;
-    const cx=width/2,top=height*.24,base=height*.8;
-    // Вращающаяся звезда без теней на каждом отдельном объекте.
-    ctx.save();
-    ctx.translate(cx,top-12);
-    ctx.rotate(elapsed*.08);
-    ctx.fillStyle='#fff0a0';
-    ctx.shadowColor='#ffdc70';
-    ctx.shadowBlur=6;
-    ctx.beginPath();
-    for(let i=0;i<10;i++){
-      const angle=-Math.PI/2+i*Math.PI/5,r=i%2?7:14;
-      ctx.lineTo(Math.cos(angle)*r,Math.sin(angle)*r);
-    }
-    ctx.closePath();ctx.fill();ctx.restore();
-    ctx.shadowBlur=0;
-
-    ctx.fillStyle='#986039';
-    ctx.fillRect(cx-6,base,12,25);
-    ctx.fillStyle='rgba(255,255,255,.78)';
-    ctx.beginPath();
-    for(const flake of snow){
-      flake.y+=flake.speed*delta;
-      flake.x+=Math.sin(elapsed*flake.drift+flake.y*.012)*4*delta;
-      if(flake.y>height){flake.y=-4;flake.x=random(0,width);}
-      ctx.moveTo(flake.x+flake.radius,flake.y);
-      ctx.arc(flake.x,flake.y,flake.radius,0,Math.PI*2);
-    }
-    ctx.fill();
-  }
-
-  function startAnimation(){
-    if(!pageVisible||rafId) return;
-    lastTime=0;
-    rafId=requestAnimationFrame(render);
-  }
-  function stopAnimation(){
-    if(rafId){cancelAnimationFrame(rafId);rafId=0;}
-  }
-
-  let resizeFrame=0;
-  window.addEventListener('resize',()=>{
-    if(resizeFrame) cancelAnimationFrame(resizeFrame);
-    resizeFrame=requestAnimationFrame(()=>{
-      resizeFrame=0;
-      resize();
-    });
-  },{passive:true});
-
-  document.addEventListener('visibilitychange',()=>{
-    pageVisible=!document.hidden;
-    if(pageVisible) startAnimation();
-    else stopAnimation();
-  });
-
-  resize();
-  startAnimation();
+ 'use strict';
+ const canvas=document.querySelector('#scene');
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const mobile=matchMedia('(max-width: 600px)').matches;
+ const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:!mobile,powerPreference:'low-power'});
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,mobile?1.25:1.6));
+ renderer.setSize(innerWidth,innerHeight,false);
+ renderer.setClearColor(0x000000,0);
+ const scene=new THREE.Scene();
+ scene.fog=new THREE.FogExp2(0x06110d,.045);
+ const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,100);
+ camera.position.set(0,1.5,13.8);
+ const tree=new THREE.Group();scene.add(tree);
+ const symbols=[];
+ const palette=[0x8dffc0,0x43e68c,0x21b978,0xc0ffda,0x6ee7c1];
+ const glyphs=['0','1','✦','＊','+','◇','✧','❄'];
+ function makeGlyphTexture(char,color){
+   const c=document.createElement('canvas');c.width=128;c.height=128;
+   const g=c.getContext('2d');g.textAlign='center';g.textBaseline='middle';
+   g.shadowColor='#69ffb0';g.shadowBlur=22;g.fillStyle='#'+color.toString(16).padStart(6,'0');
+   g.font=(char==='0'||char==='1'?'bold 76px monospace':'76px Georgia');
+   g.fillText(char,64,65);
+   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+ }
+ const textures=new Map();
+ for(const char of glyphs)textures.set(char,makeGlyphTexture(char,palette[glyphs.indexOf(char)%palette.length]));
+ const count=mobile?260:430;
+ for(let i=0;i<count;i++){
+   const v=Math.random(),y=-3.65+v*7.15;
+   const radius=(1-v)*2.65+.08;
+   const angle=i*2.399963+Math.random()*.32;
+   const x=Math.cos(angle)*radius*(.72+Math.random()*.28);
+   const z=Math.sin(angle)*radius*(.72+Math.random()*.28);
+   const char=glyphs[Math.floor(Math.random()*glyphs.length)];
+   const mat=new THREE.SpriteMaterial({map:textures.get(char),transparent:true,depthWrite:false,opacity:.76+Math.random()*.24});
+   const sprite=new THREE.Sprite(mat);
+   const size=.23+Math.random()*.18;
+   sprite.scale.set(size,size,1);sprite.position.set(x,y,z);
+   sprite.userData={baseY:y,phase:Math.random()*6.28,baseColor:palette[Math.floor(Math.random()*palette.length)],speed:.5+Math.random()};
+   tree.add(sprite);symbols.push(sprite);
+ }
+ // Мягкая спиральная гирлянда в объёме дерева
+ const wirePoints=[];
+ for(let i=0;i<=260;i++){
+   const t=i/260,y=-3.62+t*7.08,r=(1-t)*2.62;
+   const a=t*Math.PI*9;
+   wirePoints.push(new THREE.Vector3(Math.cos(a)*r,y,Math.sin(a)*r));
+ }
+ const wire=new THREE.Line(new THREE.BufferGeometry().setFromPoints(wirePoints),new THREE.LineBasicMaterial({color:0x9a6b2b,transparent:true,opacity:.5}));
+ tree.add(wire);
+ const bulbColors=[0xff4968,0xffd36b,0x68ddff,0xf49be9];
+ const bulbGeo=new THREE.SphereGeometry(.075,8,8);
+ for(let i=0;i<42;i++){
+   const t=.05+Math.random()*.9,r=(1-t)*2.58,a=t*Math.PI*9;
+   const mat=new THREE.MeshBasicMaterial({color:bulbColors[i%bulbColors.length]});
+   const bulb=new THREE.Mesh(bulbGeo,mat);
+   bulb.position.set(Math.cos(a)*r,-3.62+t*7.08,Math.sin(a)*r);tree.add(bulb);
+ }
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.3,.85,12),new THREE.MeshStandardMaterial({color:0x80502d,roughness:.9}));
+ trunk.position.y=-4.05;tree.add(trunk);
+ // Звезда с объёмом на макушке
+ const starShape=new THREE.Shape();
+ for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?.28:.65;const x=Math.cos(a)*r,y=Math.sin(a)*r;i?starShape.lineTo(x,y):starShape.moveTo(x,y);}
+ starShape.closePath();
+ const star=new THREE.Mesh(new THREE.ExtrudeGeometry(starShape,{depth:.13,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.04,bevelThickness:.04}),new THREE.MeshStandardMaterial({color:0xffdf83,emissive:0x9b5b13,emissiveIntensity:1.3,metalness:.65,roughness:.25}));
+ star.position.set(-.0,3.8,0);tree.add(star);
+ const ambient=new THREE.AmbientLight(0x9ad9b4,1.2);scene.add(ambient);
+ const key=new THREE.PointLight(0xffd38a,38,18);key.position.set(0,4,5);scene.add(key);
+ const green=new THREE.PointLight(0x20c878,24,12);green.position.set(-3,-1,3);scene.add(green);
+ // Снег — единая геометрия частиц для плавной работы на телефоне
+ const snowCount=mobile?360:650,positions=new Float32Array(snowCount*3),velocities=[];
+ for(let i=0;i<snowCount;i++){positions[i*3]=(Math.random()-.5)*12;positions[i*3+1]=Math.random()*12-5;positions[i*3+2]=(Math.random()-.5)*9;velocities.push(.35+Math.random()*.75);}
+ const snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(positions,3));
+ const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xe9fff4,size:mobile?.045:.055,transparent:true,opacity:.78,depthWrite:false}));scene.add(snow);
+ // Звёздная пыль на заднем плане
+ const dustPos=new Float32Array(180*3);
+ for(let i=0;i<180;i++){dustPos[i*3]=(Math.random()-.5)*15;dustPos[i*3+1]=Math.random()*11-4;dustPos[i*3+2]=-3-Math.random()*5;}
+ const dustGeo=new THREE.BufferGeometry();dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3));
+ scene.add(new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xb8e8d2,size:.025,transparent:true,opacity:.55})));
+ // Касание подсвечивает ближайшие символы, сохраняя исходную форму ёлки
+ const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
+ let highlightUntil=0,highlighted=null;
+ function touch(e){
+   const rect=canvas.getBoundingClientRect();pointer.x=((e.clientX-rect.left)/rect.width)*2-1;pointer.y=-((e.clientY-rect.top)/rect.height)*2+1;
+   raycaster.setFromCamera(pointer,camera);
+   const hits=raycaster.intersectObjects(symbols,false);
+   if(hits.length){
+     const now=performance.now();highlighted=hits[0].object;highlightUntil=now+1100;
+     highlighted.material.color.setHex(0xffd77b);
+     highlighted.scale.setScalar(.52);
+   }
+ }
+ canvas.addEventListener('pointerdown',touch,{passive:true});
+ let active=!document.hidden,raf=0,last=0,elapsed=0;
+ function resize(){
+   const w=innerWidth,h=innerHeight;camera.aspect=w/h;
+   camera.position.z=w/h<.72?16.2:(w/h<1?14.8:13.8);
+   camera.position.y=w/h<.72?1.45:1.2;
+   camera.updateProjectionMatrix();renderer.setSize(w,h,false);
+   renderer.setPixelRatio(Math.min(devicePixelRatio||1,w<600?1.15:1.5));
+ }
+ function frame(now){
+   if(!active)return;raf=requestAnimationFrame(frame);
+   const dt=Math.min((now-last)/1000||0,.04);last=now;if(!reduced)elapsed+=dt;
+   if(!reduced){
+     tree.rotation.y=Math.sin(elapsed*.18)*.16+elapsed*.055;
+     tree.rotation.x=Math.sin(elapsed*.22)*.025;
+     star.rotation.y=elapsed*.35;star.rotation.z=Math.sin(elapsed*.7)*.12;
+     for(const s of symbols){
+       s.position.y=s.userData.baseY+Math.sin(elapsed*s.userData.speed+s.userData.phase)*.025;
+       s.material.opacity=.72+.28*(.5+.5*Math.sin(elapsed*1.6+s.userData.phase));
+     }
+     const p=snowGeo.attributes.position.array;
+     for(let i=0;i<snowCount;i++){p[i*3+1]-=velocities[i]*dt;if(p[i*3+1]<-5.5){p[i*3+1]=6.5;p[i*3]=(Math.random()-.5)*12;}}
+     snowGeo.attributes.position.needsUpdate=true;
+   }
+   if(highlighted&&now>highlightUntil){highlighted.material.color.setHex(0xffffff);highlighted.scale.setScalar(.34);highlighted=null;}
+   renderer.render(scene,camera);
+ }
+ function start(){if(active&&!raf){last=0;raf=requestAnimationFrame(frame);}}
+ function stop(){if(raf)cancelAnimationFrame(raf);raf=0;}
+ addEventListener('resize',resize,{passive:true});
+ addEventListener('orientationchange',()=>setTimeout(resize,120),{passive:true});
+ document.addEventListener('visibilitychange',()=>{active=!document.hidden;active?start():stop();});
+ resize();start();
 })();
 </script>
 </body>
