@@ -91,7 +91,7 @@ import * as THREE from 'three';
      const map=isTop?goldTextures.get(char):(ornament?redTextures.get(char):textures.get(char)[Math.floor(Math.random()*greens.length)]);
      const mat=new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,opacity:.84+Math.random()*.16});
      const sprite=new THREE.Sprite(mat);
-     const size=(mobile?.155:.175)+Math.random()*(mobile?.035:.045);
+     const size=(mobile ? 0.155 : 0.175)+Math.random()*(mobile ? 0.035 : 0.045);
      sprite.scale.set(size,size*1.08,1);
      sprite.position.set(Math.cos(angle)*radius,y+(Math.random()-.5)*.025,Math.sin(angle)*radius);
      sprite.userData={baseY:sprite.position.y,phase:Math.random()*6.28,speed:.6+Math.random()*.7,baseScale:sprite.scale.clone(),baseOpacity:mat.opacity,glyph:char,baseMap:mat.map};
@@ -148,7 +148,7 @@ import * as THREE from 'three';
  const snowCount=mobile?360:650,positions=new Float32Array(snowCount*3),velocities=[];
  for(let i=0;i<snowCount;i++){positions[i*3]=(Math.random()-.5)*12;positions[i*3+1]=Math.random()*12-5;positions[i*3+2]=(Math.random()-.5)*9;velocities.push(.35+Math.random()*.75);}
  const snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(positions,3));
- const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xe9fff4,size:mobile?.045:.055,transparent:true,opacity:.78,depthWrite:false}));scene.add(snow);
+ const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xe9fff4,size:mobile ? 0.045 : 0.055,transparent:true,opacity:.78,depthWrite:false}));scene.add(snow);
  // Звёздная пыль на заднем плане
  const dustPos=new Float32Array(180*3);
  for(let i=0;i<180;i++){dustPos[i*3]=(Math.random()-.5)*15;dustPos[i*3+1]=Math.random()*11-4;dustPos[i*3+2]=-3-Math.random()*5;}
