@@ -70,7 +70,7 @@ import * as THREE from 'three';
      const size=(mobile?.105:.125)+Math.random()*(mobile?.045:.055);
      sprite.scale.set(size,size*1.08,1);
      sprite.position.set(Math.cos(angle)*radius,y+(Math.random()-.5)*.045,Math.sin(angle)*radius);
-     sprite.userData={baseY:sprite.position.y,phase:Math.random()*6.28,speed:.6+Math.random()*.7,baseScale:sprite.scale.clone()};
+     sprite.userData={baseY:sprite.position.y,phase:Math.random()*6.28,speed:.6+Math.random()*.7,baseScale:sprite.scale.clone(),baseOpacity:mat.opacity};
      tree.add(sprite);symbols.push(sprite);
    }
  }
@@ -130,9 +130,17 @@ import * as THREE from 'three';
  for(let i=0;i<180;i++){dustPos[i*3]=(Math.random()-.5)*15;dustPos[i*3+1]=Math.random()*11-4;dustPos[i*3+2]=-3-Math.random()*5;}
  const dustGeo=new THREE.BufferGeometry();dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3));
  scene.add(new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xb8e8d2,size:.025,transparent:true,opacity:.55})));
- // Надёжная реакция на касание: ищем ближайший видимый символ в экранных координатах.
+ // Касание окрашивает локальный участок ёлки, не двигая источники света и не меняя ствол.
  const pointer=new THREE.Vector2(),projected=new THREE.Vector3();
- let highlightUntil=0,highlighted=null;
+ let highlightedGroup=[],highlightUntil=0;
+ function clearHighlight(){
+   for(const s of highlightedGroup){
+     s.material.color.setHex(0xffffff);
+     s.material.opacity=s.userData.baseOpacity;
+     s.scale.copy(s.userData.baseScale);
+   }
+   highlightedGroup=[];
+ }
  function touch(e){
    const rect=canvas.getBoundingClientRect();
    pointer.x=((e.clientX-rect.left)/rect.width)*2-1;
@@ -141,20 +149,23 @@ import * as THREE from 'three';
    for(const s of symbols){
      projected.copy(s.position).applyMatrix4(tree.matrixWorld).project(camera);
      if(projected.z < -1 || projected.z > 1) continue;
-     const dx=projected.x-pointer.x,dy=projected.y-pointer.y;
-     const d=dx*dx+dy*dy;
-     if(d<.018 && d<bestDistance){best=s;bestDistance=d;}
+     const dx=projected.x-pointer.x,dy=projected.y-pointer.y,d=dx*dx+dy*dy;
+     if(d<.025 && d<bestDistance){best=s;bestDistance=d;}
    }
-   if(best){
-     if(highlighted){highlighted.material.color.setHex(0xffffff);highlighted.scale.copy(highlighted.userData.baseScale);}
-     highlighted=best;highlightUntil=performance.now()+1500;
-     highlighted.material.color.setHex(0xffc85a);
-     highlighted.material.opacity=1;
-     highlighted.scale.copy(highlighted.userData.baseScale).multiplyScalar(2.7);
-     // Короткий золотой импульс света в точке касания
-     key.position.copy(highlighted.getWorldPosition(new THREE.Vector3()));
-     key.intensity=75;
+   if(!best)return;
+   clearHighlight();
+   const center=best.getWorldPosition(new THREE.Vector3());
+   for(const s of symbols){
+     const pos=s.getWorldPosition(new THREE.Vector3());
+     const distance=pos.distanceTo(center);
+     if(distance<.72){
+       highlightedGroup.push(s);
+       s.material.color.setHex(0xffc34f);
+       s.material.opacity=1;
+       s.scale.copy(s.userData.baseScale).multiplyScalar(1.45);
+     }
    }
+   highlightUntil=performance.now()+1400;
  }
  canvas.addEventListener('pointerdown',touch,{passive:true});
  let active=!document.hidden,raf=0,last=0,elapsed=0;
@@ -180,7 +191,7 @@ import * as THREE from 'three';
      for(let i=0;i<snowCount;i++){p[i*3+1]-=velocities[i]*dt;if(p[i*3+1]<-5.5){p[i*3+1]=6.5;p[i*3]=(Math.random()-.5)*12;}}
      snowGeo.attributes.position.needsUpdate=true;
    }
-   if(highlighted&&now>highlightUntil){highlighted.material.color.setHex(0xffffff);highlighted.scale.copy(highlighted.userData.baseScale);highlighted=null;key.intensity=38;}
+   if(highlightedGroup.length&&now>highlightUntil){clearHighlight();}
    renderer.render(scene,camera);
  }
  function start(){if(active&&!raf){last=0;raf=requestAnimationFrame(frame);}}
