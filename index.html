@@ -45,7 +45,7 @@ import * as THREE from 'three';
  const symbols=[];
  const glyphs=['V','v','X','x','W','w','@','%','&','*','+','=','0','O','H'];
  const greens=[0x4de77b,0x2bc96a,0x70f49a,0x168f4d,0x9bffb5,0x38d982,0x75d88c];
- const textures=new Map(),goldTextures=new Map(),redTextures=new Map();
+ const textures=new Map(),goldTextures=new Map(),redTextures=new Map(),rainbowTextures=new Map();
  function makeGlyphTexture(char,color){
    const c=document.createElement('canvas');c.width=128;c.height=128;
    const g=c.getContext('2d');g.textAlign='center';g.textBaseline='middle';
@@ -53,7 +53,18 @@ import * as THREE from 'three';
    g.fillStyle='#'+color.toString(16).padStart(6,'0');g.fillText(char,64,67);
    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
  }
+ function makeRainbowGlyphTexture(char){
+   const c=document.createElement('canvas');c.width=128;c.height=128;
+   const g=c.getContext('2d');g.textAlign='center';g.textBaseline='middle';
+   g.font='bold 86px monospace';g.shadowColor='#ffffff';g.shadowBlur=22;
+   const grad=g.createLinearGradient(8,0,120,0);
+   grad.addColorStop(0,'#ff315b');grad.addColorStop(.17,'#ff9b35');grad.addColorStop(.34,'#fff05a');
+   grad.addColorStop(.51,'#42f27b');grad.addColorStop(.68,'#36cfff');grad.addColorStop(.84,'#7665ff');grad.addColorStop(1,'#ff55d9');
+   g.fillStyle=grad;g.fillText(char,64,67);
+   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+ }
  for(const char of glyphs){
+   rainbowTextures.set(char,makeRainbowGlyphTexture(char));
    textures.set(char,greens.map(color=>makeGlyphTexture(char,color)));
    goldTextures.set(char,makeGlyphTexture(char,0xffe58a));
    redTextures.set(char,makeGlyphTexture(char,0xff5964));
@@ -135,7 +146,7 @@ import * as THREE from 'three';
  for(let i=0;i<180;i++){dustPos[i*3]=(Math.random()-.5)*15;dustPos[i*3+1]=Math.random()*11-4;dustPos[i*3+2]=-3-Math.random()*5;}
  const dustGeo=new THREE.BufferGeometry();dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3));
  scene.add(new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xb8e8d2,size:.025,transparent:true,opacity:.55})));
- // Касание: точное попадание raycaster по 3D-спрайтам и замена текстуры на золотую.
+ // Проведение пальцем окрашивает область под ним радужным градиентом.
  const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
  let highlightedGroup=[],highlightUntil=0;
  function clearHighlight(){
@@ -159,19 +170,23 @@ import * as THREE from 'three';
    clearHighlight();
    const center=hits[0].object.getWorldPosition(new THREE.Vector3());
    for(const s of symbols){
-     const distance=s.getWorldPosition(new THREE.Vector3()).distanceTo(center);
-     if(distance<.72){
+     const world=s.getWorldPosition(new THREE.Vector3());
+     const distance=world.distanceTo(center);
+     if(distance<.88){
        highlightedGroup.push(s);
-       s.material.map=goldTextures.get(s.userData.glyph);
+       s.material.map=rainbowTextures.get(s.userData.glyph);
        s.material.color.setHex(0xffffff);
        s.material.opacity=1;
        s.material.needsUpdate=true;
-       s.scale.copy(s.userData.baseScale).multiplyScalar(1.5);
+       s.scale.copy(s.userData.baseScale).multiplyScalar(1.38);
      }
    }
-   highlightUntil=performance.now()+1600;
+   highlightUntil=performance.now()+700;
  }
  canvas.addEventListener('pointerdown',touch,{passive:true});
+ canvas.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||e.buttons>0)touch(e);},{passive:true});
+ canvas.addEventListener('pointerup',()=>{highlightUntil=performance.now()+650;},{passive:true});
+ canvas.addEventListener('pointercancel',()=>{highlightUntil=performance.now()+250;},{passive:true});
  let active=!document.hidden,raf=0,last=0,elapsed=0;
  function resize(){
    const w=innerWidth,h=innerHeight;camera.aspect=w/h;
