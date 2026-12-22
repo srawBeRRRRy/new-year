@@ -157,7 +157,7 @@ import * as THREE from 'three';
    const ribbonV=new THREE.Mesh(new THREE.BoxGeometry(.105,h+.13,d*1.1),giftGold);ribbonV.position.set(0,(h+.13)/2,0);gift.add(ribbonV);
    const ribbonH=new THREE.Mesh(new THREE.BoxGeometry(w*1.1,.105,d*1.1),giftGold);ribbonH.position.y=h+.04;gift.add(ribbonH);
    for(const side of [-1,1]){const loop=new THREE.Mesh(new THREE.TorusGeometry(.13,.035,8,18),giftGold);loop.position.set(side*.105,h+.17,0);loop.rotation.y=side*.45;gift.add(loop);}
-   gift.position.set((i-2)*.78,-4.18,1.18+(i%2)*.12);gift.rotation.y=(i-2)*-.12;
+   gift.position.set((i-2)*.78,-3.72,1.18+(i%2)*.12);gift.rotation.y=(i-2)*-.12;
    scene.add(gift);giftTargets.push(gift);
  });
  const wishCard=document.querySelector('#wish-card'),wishTitle=document.querySelector('#wish-title'),wishText=document.querySelector('#wish-text');
