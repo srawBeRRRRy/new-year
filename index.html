@@ -45,7 +45,7 @@ import * as THREE from 'three';
  const symbols=[];
  const glyphs=['V','v','X','x','W','w','@','%','&','*','+','=','0','O','H'];
  const greens=[0x4de77b,0x2bc96a,0x70f49a,0x168f4d,0x9bffb5,0x38d982,0x75d88c];
- const textures=new Map(),goldTextures=new Map(),redTextures=new Map(),rainbowTextures=new Map();
+ const textures=new Map(),goldTextures=new Map(),redTextures=new Map(),rainbowTextures=new Map(),whiteTextures=new Map();
  function makeGlyphTexture(char,color){
    const c=document.createElement('canvas');c.width=128;c.height=128;
    const g=c.getContext('2d');g.textAlign='center';g.textBaseline='middle';
@@ -63,7 +63,15 @@ import * as THREE from 'three';
    g.fillStyle=grad;g.fillText(char,64,67);
    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
  }
+ function makeWhiteGlyphTexture(char){
+   const c=document.createElement('canvas');c.width=128;c.height=128;
+   const g=c.getContext('2d');g.textAlign='center';g.textBaseline='middle';
+   g.font='bold 86px monospace';g.shadowColor='#ffffff';g.shadowBlur=18;
+   g.fillStyle='#ffffff';g.fillText(char,64,67);
+   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+ }
  for(const char of glyphs){
+   whiteTextures.set(char,makeWhiteGlyphTexture(char));
    rainbowTextures.set(char,makeRainbowGlyphTexture(char));
    textures.set(char,greens.map(color=>makeGlyphTexture(char,color)));
    goldTextures.set(char,makeGlyphTexture(char,0xffe58a));
@@ -210,7 +218,7 @@ import * as THREE from 'three';
      for(let i=0;i<snowCount;i++){p[i*3+1]-=velocities[i]*dt;if(p[i*3+1]<-5.5){p[i*3+1]=6.5;p[i*3]=(Math.random()-.5)*12;}}
      snowGeo.attributes.position.needsUpdate=true;
    }
-   if(highlightedGroup.length&&now>highlightUntil){clearHighlight();}
+   if(highlightedGroup.length){highlightedGroup.forEach((s,i)=>s.material.color.setHSL((elapsed*.28+i*.065)%1,1,.62));}\n   if(highlightedGroup.length&&now>highlightUntil){clearHighlight();}
    renderer.render(scene,camera);
  }
  function start(){if(active&&!raf){last=0;raf=requestAnimationFrame(frame);}}
