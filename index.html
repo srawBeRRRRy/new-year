@@ -195,7 +195,7 @@ import * as THREE from 'three';
      positions[i*3]=origin.x;positions[i*3+1]=origin.y;positions[i*3+2]=origin.z;
    }
    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));
-   const mat=new THREE.PointsMaterial({color:fireworkColors[Math.floor(Math.random()*fireworkColors.length)],size:mobile?.075:.095,transparent:true,opacity:1,depthWrite:false,blending:THREE.AdditiveBlending});
+   const mat=new THREE.PointsMaterial({color:fireworkColors[Math.floor(Math.random()*fireworkColors.length)],size:mobile ? 0.075 : 0.095,transparent:true,opacity:1,depthWrite:false,blending:THREE.AdditiveBlending});
    const points=new THREE.Points(geo,mat);scene.add(points);
    fireworks.push({points,geo,origin,velocities,born:now,duration:1.65+Math.random()*.55});
  }
@@ -207,7 +207,7 @@ import * as THREE from 'three';
      for(let j=0;j<f.velocities.length;j++){
        const v=f.velocities[j];p[j*3]=f.origin.x+v.x*age;p[j*3+1]=f.origin.y+v.y*age-1.05*age*age;p[j*3+2]=f.origin.z+v.z*age;
      }
-     f.geo.attributes.position.needsUpdate=true;f.points.material.opacity=Math.max(0,1-t);f.points.material.size=(mobile?.075:.095)*(1-.28*t);
+     f.geo.attributes.position.needsUpdate=true;f.points.material.opacity=Math.max(0,1-t);f.points.material.size=(mobile ? 0.075 : 0.095)*(1-.28*t);
      if(t>=1){scene.remove(f.points);f.geo.dispose();f.points.material.dispose();fireworks.splice(i,1);}
    }
  }
