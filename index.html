@@ -218,7 +218,7 @@ import * as THREE from 'three';
      for(let i=0;i<snowCount;i++){p[i*3+1]-=velocities[i]*dt;if(p[i*3+1]<-5.5){p[i*3+1]=6.5;p[i*3]=(Math.random()-.5)*12;}}
      snowGeo.attributes.position.needsUpdate=true;
    }
-   if(highlightedGroup.length){highlightedGroup.forEach((s,i)=>s.material.color.setHSL((elapsed*.28+i*.065)%1,1,.62));}\n   if(highlightedGroup.length&&now>highlightUntil){clearHighlight();}
+   if(highlightedGroup.length&&now>highlightUntil){clearHighlight();}
    renderer.render(scene,camera);
  }
  function start(){if(active&&!raf){last=0;raf=requestAnimationFrame(frame);}}
