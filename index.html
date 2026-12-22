@@ -40,8 +40,8 @@ import * as THREE from 'three';
  const scene=new THREE.Scene();
  scene.fog=new THREE.FogExp2(0x06110d,.045);
  const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,100);
- camera.position.set(0,2.25,13.8);
- const tree=new THREE.Group();tree.position.y=0.65;scene.add(tree);
+ camera.position.set(0,1.3,13.8);
+ const tree=new THREE.Group();scene.add(tree);
  const symbols=[];
  const glyphs=['V','v','X','x','W','w','@','%','&','*','+','=','0','O','H'];
  const greens=[0x4de77b,0x2bc96a,0x70f49a,0x168f4d,0x9bffb5,0x38d982,0x75d88c];
@@ -199,7 +199,7 @@ import * as THREE from 'three';
  function resize(){
    const w=innerWidth,h=innerHeight;camera.aspect=w/h;
    camera.position.z=w/h<.72?16.2:(w/h<1?14.8:13.8);
-   camera.position.y=w/h<.72?2.2:1.95;
+   camera.position.y=w/h<.72?1.3:1.15;
    camera.updateProjectionMatrix();renderer.setSize(w,h,false);
    renderer.setPixelRatio(Math.min(devicePixelRatio||1,w<600?1.15:1.5));
  }
