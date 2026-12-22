@@ -70,7 +70,7 @@ import * as THREE from 'three';
      const size=(mobile?.105:.125)+Math.random()*(mobile?.045:.055);
      sprite.scale.set(size,size*1.08,1);
      sprite.position.set(Math.cos(angle)*radius,y+(Math.random()-.5)*.045,Math.sin(angle)*radius);
-     sprite.userData={baseY:sprite.position.y,phase:Math.random()*6.28,speed:.6+Math.random()*.7};
+     sprite.userData={baseY:sprite.position.y,phase:Math.random()*6.28,speed:.6+Math.random()*.7,baseScale:sprite.scale.clone()};
      tree.add(sprite);symbols.push(sprite);
    }
  }
@@ -91,8 +91,26 @@ import * as THREE from 'three';
    const bulb=new THREE.Mesh(bulbGeo,mat);
    bulb.position.set(Math.cos(a)*r,-3.62+t*7.08,Math.sin(a)*r);tree.add(bulb);
  }
- const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.3,.85,12),new THREE.MeshStandardMaterial({color:0x80502d,roughness:.9}));
+ // Объёмный деревянный ствол с металлическими обручами и снежным основанием
+ const woodMat=new THREE.MeshStandardMaterial({color:0x754321,roughness:.82});
+ const barkMat=new THREE.MeshStandardMaterial({color:0x9a6235,roughness:.9});
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.27,.34,1.05,16,5),woodMat);
  trunk.position.y=-4.05;tree.add(trunk);
+ for(let i=0;i<9;i++){
+   const angle=i*Math.PI*2/9;
+   const ridge=new THREE.Mesh(new THREE.CylinderGeometry(.025,.035,.92,5),barkMat);
+   ridge.position.set(Math.cos(angle)*.285,-4.05,Math.sin(angle)*.285);
+   tree.add(ridge);
+ }
+ const ringMat=new THREE.MeshStandardMaterial({color:0xc58a42,metalness:.72,roughness:.28,emissive:0x38200a});
+ for(const y of [-4.48,-3.65]){
+   const ring=new THREE.Mesh(new THREE.TorusGeometry(y<-4?.32:.29,.035,8,32),ringMat);
+   ring.rotation.x=Math.PI/2;ring.position.y=y;tree.add(ring);
+ }
+ const base=new THREE.Mesh(new THREE.CylinderGeometry(.62,.72,.22,32),new THREE.MeshStandardMaterial({color:0x263e31,metalness:.25,roughness:.55}));
+ base.position.y=-4.66;tree.add(base);
+ const baseTrim=new THREE.Mesh(new THREE.TorusGeometry(.66,.035,8,40),ringMat);
+ baseTrim.rotation.x=Math.PI/2;baseTrim.position.y=-4.55;tree.add(baseTrim);
  // Звезда с объёмом на макушке
  const starShape=new THREE.Shape();
  for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?.28:.65;const x=Math.cos(a)*r,y=Math.sin(a)*r;i?starShape.lineTo(x,y):starShape.moveTo(x,y);}
@@ -112,17 +130,30 @@ import * as THREE from 'three';
  for(let i=0;i<180;i++){dustPos[i*3]=(Math.random()-.5)*15;dustPos[i*3+1]=Math.random()*11-4;dustPos[i*3+2]=-3-Math.random()*5;}
  const dustGeo=new THREE.BufferGeometry();dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3));
  scene.add(new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xb8e8d2,size:.025,transparent:true,opacity:.55})));
- // Касание подсвечивает ближайшие символы, сохраняя исходную форму ёлки
- const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
+ // Надёжная реакция на касание: ищем ближайший видимый символ в экранных координатах.
+ const pointer=new THREE.Vector2(),projected=new THREE.Vector3();
  let highlightUntil=0,highlighted=null;
  function touch(e){
-   const rect=canvas.getBoundingClientRect();pointer.x=((e.clientX-rect.left)/rect.width)*2-1;pointer.y=-((e.clientY-rect.top)/rect.height)*2+1;
-   raycaster.setFromCamera(pointer,camera);
-   const hits=raycaster.intersectObjects(symbols,false);
-   if(hits.length){
-     const now=performance.now();highlighted=hits[0].object;highlightUntil=now+1100;
-     highlighted.material.color.setHex(0xffd77b);
-     highlighted.scale.setScalar(.52);
+   const rect=canvas.getBoundingClientRect();
+   pointer.x=((e.clientX-rect.left)/rect.width)*2-1;
+   pointer.y=-((e.clientY-rect.top)/rect.height)*2+1;
+   let best=null,bestDistance=Infinity;
+   for(const s of symbols){
+     projected.copy(s.position).applyMatrix4(tree.matrixWorld).project(camera);
+     if(projected.z < -1 || projected.z > 1) continue;
+     const dx=projected.x-pointer.x,dy=projected.y-pointer.y;
+     const d=dx*dx+dy*dy;
+     if(d<.018 && d<bestDistance){best=s;bestDistance=d;}
+   }
+   if(best){
+     if(highlighted){highlighted.material.color.setHex(0xffffff);highlighted.scale.copy(highlighted.userData.baseScale);}
+     highlighted=best;highlightUntil=performance.now()+1500;
+     highlighted.material.color.setHex(0xffc85a);
+     highlighted.material.opacity=1;
+     highlighted.scale.copy(highlighted.userData.baseScale).multiplyScalar(2.7);
+     // Короткий золотой импульс света в точке касания
+     key.position.copy(highlighted.getWorldPosition(new THREE.Vector3()));
+     key.intensity=75;
    }
  }
  canvas.addEventListener('pointerdown',touch,{passive:true});
@@ -149,7 +180,7 @@ import * as THREE from 'three';
      for(let i=0;i<snowCount;i++){p[i*3+1]-=velocities[i]*dt;if(p[i*3+1]<-5.5){p[i*3+1]=6.5;p[i*3]=(Math.random()-.5)*12;}}
      snowGeo.attributes.position.needsUpdate=true;
    }
-   if(highlighted&&now>highlightUntil){highlighted.material.color.setHex(0xffffff);highlighted.scale.setScalar(.34);highlighted=null;}
+   if(highlighted&&now>highlightUntil){highlighted.material.color.setHex(0xffffff);highlighted.scale.copy(highlighted.userData.baseScale);highlighted=null;key.intensity=38;}
    renderer.render(scene,camera);
  }
  function start(){if(active&&!raf){last=0;raf=requestAnimationFrame(frame);}}
