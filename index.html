@@ -2,242 +2,191 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#03060b">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06110f">
+<meta name="description" content="Новогодняя открытка — пусть сбудутся мечты.">
 <title>С Новым годом!</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden}
+body{
+  min-height:100svh;background:
+  radial-gradient(ellipse at 50% 42%,rgba(22,70,53,.62),transparent 54%),
+  radial-gradient(ellipse at 50% 100%,#10251e 0%,#07120f 52%,#03080b 100%);
+  color:#fff;font-family:Georgia,serif;overscroll-behavior:none
+}
+#scene{position:fixed;inset:0;width:100%;height:100%;touch-action:pan-x pan-y}
+#greeting{
+  position:fixed;z-index:2;top:max(16px,env(safe-area-inset-top));left:0;width:100%;
+  padding:0 16px;text-align:center;pointer-events:none
+}
+#greeting small{display:block;font:600 clamp(9px,2vw,13px)/1.4 Arial,sans-serif;letter-spacing:.34em;color:#d4e5dc;text-shadow:0 1px 12px #9dcbb0}
+#greeting h1{
+  margin:7px 0 0;font-size:clamp(29px,6.6vw,62px);line-height:1.05;font-weight:600;
+  color:#fff0bd;text-shadow:0 0 7px rgba(255,244,198,.8),0 0 22px rgba(224,167,71,.55);
+  animation:titleGlow 4s ease-in-out infinite alternate
+}
+#greeting p{margin:clamp(8px,2vh,20px) 0 0;font:500 clamp(13px,3vw,19px)/1.2 Arial,sans-serif;letter-spacing:.42em;color:#e8d39e;text-shadow:0 0 12px rgba(232,206,145,.5)}
+#hint{
+ position:fixed;z-index:2;bottom:max(15px,env(safe-area-inset-bottom));left:0;width:100%;
+ text-align:center;padding:0 12px;color:rgba(235,244,238,.64);
+ font:11px/1.4 Arial,sans-serif;letter-spacing:.13em;pointer-events:none
+}
+@keyframes titleGlow{to{filter:brightness(1.13);text-shadow:0 0 12px #fff3c8,0 0 30px rgba(245,190,92,.72)}}
+@media(max-width:600px){
+ #greeting{top:max(13px,env(safe-area-inset-top));padding-inline:10px}
+ #greeting small{font-size:9px;letter-spacing:.24em}
+ #greeting h1{font-size:clamp(27px,8.2vw,39px);margin-top:5px}
+ #greeting p{font-size:12px;margin-top:8px;letter-spacing:.35em}
+ #hint{font-size:10px;bottom:max(12px,env(safe-area-inset-bottom))}
+}
+@media(max-height:650px) and (orientation:landscape){
+ #greeting{top:8px}#greeting h1{font-size:clamp(23px,5vw,36px)}#greeting p{margin-top:4px}
+}
+@media(prefers-reduced-motion:reduce){#greeting h1{animation:none}}
+</style>
 </head>
 <body>
+<canvas id="scene" aria-label="Анимированная новогодняя ёлка со снегом и огоньками"></canvas>
+<header id="greeting"><small>ПУСТЬ СБУДУТСЯ МЕЧТЫ</small><h1>С Новым годом!</h1><p>✦ 2027 ✦</p></header>
+<div id="hint">КОСНИСЬ ЁЛКИ — ОГОНЬКИ ОТКЛИКНУТСЯ</div>
 <script>
 (() => {
-  'use strict';
-
-  // Стили и элементы создаются JavaScript.
-  const style = document.createElement('style');
-  style.textContent = `
-    *{box-sizing:border-box}
-    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#10251d,#03060b 75%);color:white;font-family:Georgia,serif}
-    #scene{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
-    #greeting{position:fixed;top:1%;left:0;width:100%;padding:0 10px;text-align:center;pointer-events:none}
-    #greeting small{display:block;font:600 clamp(10px,2.4vw,15px) Arial,sans-serif;letter-spacing:.35em;color:#d9e8e4}
-    #greeting h1{margin:8px 0 0;font-size:clamp(30px,7vw,62px);line-height:1.12;color:#fff1b7;text-shadow:0 0 8px #fff,0 0 18px #d99a32;animation:glow 4s ease-in-out infinite alternate}
-    #greeting p{margin:24px 0 0;transform:translateY(3vh);font-size:clamp(17px,4vw,23px);letter-spacing:.4em;color:#e8ce91;text-shadow:0 0 10px rgba(232,206,145,.45)}
-    @keyframes glow{to{filter:brightness(1.12)}}
-    @media(prefers-reduced-motion:reduce){#greeting h1{animation:none}}
-  `;
-  document.head.appendChild(style);
-
-  const canvas = document.createElement('canvas');
-  canvas.id = 'scene';
-  document.body.appendChild(canvas);
-  const greeting = document.createElement('div');
-  greeting.id = 'greeting';
-  greeting.innerHTML = '<small>ПУСТЬ СБУДУТСЯ МЕЧТЫ</small><h1>С Новым годом!</h1><p>✨ 2027 ✨</p>';
-  document.body.appendChild(greeting);
-
-  // desynchronized уменьшает задержку вывода там, где браузер поддерживает режим.
-  const ctx = canvas.getContext('2d', { alpha:true, desynchronized:true });
-  const treeCanvas = document.createElement('canvas');
-  const treeCtx = treeCanvas.getContext('2d', { alpha:true });
-  const touchCanvas = document.createElement('canvas');
-  const touchCtx = touchCanvas.getContext('2d', { alpha:true });
-
-  let width=0,height=0,dpr=1,elapsed=0,lastTime=0,rafId=0;
-  let snow=[],stars=[],lights=[],symbols=[];
-  let touchUntil=0,lastTouchPaint=0;
-  let pageVisible=!document.hidden;
-  const random=(min,max)=>min+Math.random()*(max-min);
-  const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const lowPower=(navigator.hardwareConcurrency && navigator.hardwareConcurrency<=4) ||
-                 (navigator.deviceMemory && navigator.deviceMemory<=4);
-  const MAX_DPR=lowPower?.85:1;
-
-  function resize(){
-    const nextWidth=window.innerWidth,nextHeight=window.innerHeight;
-    if(nextWidth===width && nextHeight===height && canvas.width) return;
-    width=nextWidth;height=nextHeight;
-    dpr=Math.min(window.devicePixelRatio||1,MAX_DPR);
-    for(const layer of [canvas,treeCanvas,touchCanvas]){
-      layer.width=Math.max(1,Math.round(width*dpr));
-      layer.height=Math.max(1,Math.round(height*dpr));
-    }
-    for(const context of [ctx,treeCtx,touchCtx]) context.setTransform(dpr,0,0,dpr,0,0);
-
-    snow=[];stars=[];lights=[];symbols=[];
-    const cx=width/2,top=height*.24,base=height*.8;
-    const spread=Math.min(width*.34,175);
-
-    // Ёлка рисуется один раз в отдельный canvas, а не заново каждый кадр.
-    for(let row=0;row<28;row++){
-      const y=top+(base-top)*row/28;
-      const half=spread*row/28;
-      const count=Math.max(2,Math.floor(half*2/13));
-      for(let col=0;col<count;col++){
-        const item={x:cx+random(-half,half),y:y+random(-2,2),char:'01アイ✦＊+'[Math.floor(random(0,7))],size:random(9,12)};
-        symbols.push(item);
-        treeCtx.font=item.size+'px monospace';
-        treeCtx.textAlign='center';
-        treeCtx.fillStyle='rgba(90,255,140,.82)';
-        treeCtx.fillText(item.char,item.x,item.y);
-      }
-    }
-
-    const colors=['#ff405c','#ffd45a','#5edbff','#ff8ce8'];
-    for(let i=0;i<22;i++){
-      const y=random(top,base),half=spread*(y-top)/(base-top);
-      lights.push({x:cx+random(-half,half),y,color:colors[i%4],phase:random(0,7)});
-    }
-    for(let i=0;i<18;i++) stars.push({x:random(0,width),y:random(0,height),size:random(.6,1.1),phase:random(0,7)});
-    for(let i=0;i<16;i++) snow.push({x:random(0,width),y:random(0,height),radius:random(.7,1.4),speed:random(10,20),drift:random(.5,1.5)});
-    touchCtx.clearRect(0,0,width,height);
-    touchRect=null;
-    touchUntil=0;lastTouchPaint=0;
-  }
-
-  // Локальная маска: копируем только фрагмент готовой ёлки вокруг пальца.
-  // Градиент окрашивает пиксели символов, не перерисовывая каждый знак.
-  let touchRect=null;
-  function paintTouch(clientX,clientY,force=false){
-    const now=performance.now();
-    if(!force && now-lastTouchPaint<32) return;
-    lastTouchPaint=now;
-
-    const bounds=canvas.getBoundingClientRect();
-    const px=clientX-bounds.left,py=clientY-bounds.top;
-    const radius=160;
-    const left=Math.max(0,px-radius),top=Math.max(0,py-radius);
-    const right=Math.min(width,px+radius),bottom=Math.min(height,py+radius);
-    const rect={x:left,y:top,w:right-left,h:bottom-top};
-    if(rect.w<=0||rect.h<=0) return;
-
-    // Удаляем предыдущий след только в его небольшой области.
-    if(touchRect){
-      touchCtx.clearRect(touchRect.x,touchRect.y,touchRect.w,touchRect.h);
-    }
-
-    // Берём уже готовые пиксели ёлки — только внутри локальной области.
-    const sx=Math.round(rect.x*dpr),sy=Math.round(rect.y*dpr);
-    const sw=Math.max(1,Math.round(rect.w*dpr));
-    const sh=Math.max(1,Math.round(rect.h*dpr));
-    touchCtx.drawImage(treeCanvas,sx,sy,sw,sh,rect.x,rect.y,rect.w,rect.h);
-
-    // source-atop ограничивает градиент непрозрачными пикселями символов.
-    touchCtx.globalCompositeOperation='source-atop';
-    const hue=(now*.035)%360;
-    const gradient=touchCtx.createRadialGradient(px,py,4,px,py,radius);
-    gradient.addColorStop(0,'hsla('+hue+',100%,72%,.98)');
-    gradient.addColorStop(.38,'hsla('+(hue+65)+',100%,66%,.94)');
-    gradient.addColorStop(.72,'hsla('+(hue+150)+',100%,68%,.82)');
-    gradient.addColorStop(1,'hsla('+(hue+230)+',100%,62%,.55)');
-    touchCtx.fillStyle=gradient;
-    touchCtx.fillRect(rect.x,rect.y,rect.w,rect.h);
-    touchCtx.globalCompositeOperation='source-over';
-
-    touchRect=rect;
-    touchUntil=now+850;
-  }
-
-  canvas.addEventListener('pointerdown',e=>paintTouch(e.clientX,e.clientY,true),{passive:true});
-  canvas.addEventListener('pointermove',e=>{
-    if(e.pointerType==='touch'||e.buttons) paintTouch(e.clientX,e.clientY);
-  },{passive:true});
-
-  function render(timestamp){
-    if(!pageVisible) return;
-    rafId=requestAnimationFrame(render);
-    const delta=Math.min((timestamp-lastTime)/1000||0,.033);
-    lastTime=timestamp;
-    elapsed+=reduceMotion?0:delta;
-
-    ctx.clearRect(0,0,width,height);
-
-    // Мелкие звёзды объединены в один проход.
-    ctx.fillStyle='#dcefff';
-    for(const star of stars){
-      ctx.globalAlpha=.38+.25*(.5+.5*Math.sin(elapsed*1.1+star.phase));
-      ctx.fillRect(star.x,star.y,star.size,star.size);
-    }
-    ctx.globalAlpha=1;
-    ctx.drawImage(treeCanvas,0,0,width,height);
-
-    const fade=Math.max(0,Math.min(1,(touchUntil-timestamp)/300));
-    if(fade>0 && touchRect){
-      ctx.globalAlpha=fade;
-      const r=touchRect;
-      ctx.drawImage(
-        touchCanvas,
-        Math.round(r.x*dpr),Math.round(r.y*dpr),
-        Math.max(1,Math.round(r.w*dpr)),Math.max(1,Math.round(r.h*dpr)),
-        r.x,r.y,r.w,r.h
-      );
-      ctx.globalAlpha=1;
-    }
-
-    for(const light of lights){
-      const pulse=.65+.25*Math.sin(elapsed*1.6+light.phase);
-      ctx.globalAlpha=.55+pulse*.3;
-      ctx.fillStyle=light.color;
-      ctx.beginPath();
-      ctx.arc(light.x,light.y,1.25+pulse,0,Math.PI*2);
-      ctx.fill();
-    }
-
-    ctx.globalAlpha=1;
-    const cx=width/2,top=height*.24,base=height*.8;
-    // Вращающаяся звезда без теней на каждом отдельном объекте.
-    ctx.save();
-    ctx.translate(cx,top-12);
-    ctx.rotate(elapsed*.08);
-    ctx.fillStyle='#fff0a0';
-    ctx.shadowColor='#ffdc70';
-    ctx.shadowBlur=6;
-    ctx.beginPath();
-    for(let i=0;i<10;i++){
-      const angle=-Math.PI/2+i*Math.PI/5,r=i%2?7:14;
-      ctx.lineTo(Math.cos(angle)*r,Math.sin(angle)*r);
-    }
-    ctx.closePath();ctx.fill();ctx.restore();
-    ctx.shadowBlur=0;
-
-    ctx.fillStyle='#986039';
-    ctx.fillRect(cx-6,base,12,25);
-    ctx.fillStyle='rgba(255,255,255,.78)';
-    ctx.beginPath();
-    for(const flake of snow){
-      flake.y+=flake.speed*delta;
-      flake.x+=Math.sin(elapsed*flake.drift+flake.y*.012)*4*delta;
-      if(flake.y>height){flake.y=-4;flake.x=random(0,width);}
-      ctx.moveTo(flake.x+flake.radius,flake.y);
-      ctx.arc(flake.x,flake.y,flake.radius,0,Math.PI*2);
-    }
-    ctx.fill();
-  }
-
-  function startAnimation(){
-    if(!pageVisible||rafId) return;
-    lastTime=0;
-    rafId=requestAnimationFrame(render);
-  }
-  function stopAnimation(){
-    if(rafId){cancelAnimationFrame(rafId);rafId=0;}
-  }
-
-  let resizeFrame=0;
-  window.addEventListener('resize',()=>{
-    if(resizeFrame) cancelAnimationFrame(resizeFrame);
-    resizeFrame=requestAnimationFrame(()=>{
-      resizeFrame=0;
-      resize();
-    });
-  },{passive:true});
-
-  document.addEventListener('visibilitychange',()=>{
-    pageVisible=!document.hidden;
-    if(pageVisible) startAnimation();
-    else stopAnimation();
-  });
-
-  resize();
-  startAnimation();
+ 'use strict';
+ const canvas=document.getElementById('scene');
+ const ctx=canvas.getContext('2d',{alpha:true,desynchronized:true});
+ const treeCanvas=document.createElement('canvas');
+ const treeCtx=treeCanvas.getContext('2d',{alpha:true});
+ const touchCanvas=document.createElement('canvas');
+ const touchCtx=touchCanvas.getContext('2d',{alpha:true});
+ let w=0,h=0,dpr=1,elapsed=0,last=0,raf=0,visible=!document.hidden;
+ let snow=[],stars=[],bulbs=[],touchRect=null,touchUntil=0,lastTouch=0;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const lowPower=(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=4)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
+ const rand=(a,b)=>a+Math.random()*(b-a);
+ let geometry={cx:0,top:0,base:0,half:0};
+ function pathBranch(c,x,y,half,depth){
+   c.beginPath();c.moveTo(x,y);
+   c.bezierCurveTo(x-half*.25,y+depth*.22,x-half*.82,y+depth*.62,x-half,y+depth);
+   c.quadraticCurveTo(x,y+depth*.77,x+half,y+depth);
+   c.bezierCurveTo(x+half*.82,y+depth*.62,x+half*.25,y+depth*.22,x,y);
+   c.closePath();
+ }
+ function drawTree(){
+   const {cx,top,base,half}=geometry;
+   treeCtx.clearRect(0,0,w,h);
+   const trunkTop=base-3,trunkH=Math.max(18,h*.045);
+   // Мягкое свечение за силуэтом
+   const glow=treeCtx.createRadialGradient(cx,(top+base)*.54,4,cx,(top+base)*.54,half*1.35);
+   glow.addColorStop(0,'rgba(49,190,111,.18)');glow.addColorStop(1,'rgba(49,190,111,0)');
+   treeCtx.fillStyle=glow;treeCtx.fillRect(cx-half*1.5,top,half*3,base-top+30);
+   // Объёмная хвоя: несколько перекрывающихся ярусов
+   const tiers=7;
+   for(let i=0;i<tiers;i++){
+     const y=top+((base-top)*i/tiers)*.82;
+     const t=(i+1)/tiers;
+     const bw=half*(.28+t*.72);
+     const bh=(base-top)*.235;
+     const grad=treeCtx.createLinearGradient(cx-bw,y,cx+bw,y+bh);
+     grad.addColorStop(0,'#0b5037');grad.addColorStop(.38,'#087044');grad.addColorStop(.72,'#075333');grad.addColorStop(1,'#032d24');
+     treeCtx.fillStyle=grad;pathBranch(treeCtx,cx,y,bw,bh);treeCtx.fill();
+     treeCtx.strokeStyle='rgba(125,232,158,.18)';treeCtx.lineWidth=1.2;treeCtx.stroke();
+     // Тонкая снежная кромка на каждом ярусе
+     treeCtx.beginPath();treeCtx.moveTo(cx-bw*.88,y+bh*.86);
+     treeCtx.quadraticCurveTo(cx,y+bh*.77,cx+bw*.88,y+bh*.86);
+     treeCtx.strokeStyle='rgba(220,246,236,.36)';treeCtx.lineWidth=2;treeCtx.stroke();
+   }
+   // Внутренние веточки и хвойные штрихи
+   for(let i=0;i<180;i++){
+     const yy=rand(top+8,base-8),t=(yy-top)/(base-top);
+     const max=half*Math.min(1,t*1.24+.12);
+     const xx=cx+rand(-max,max);
+     treeCtx.strokeStyle=Math.random()>.5?'rgba(75,207,124,.42)':'rgba(0,35,25,.5)';
+     treeCtx.lineWidth=rand(.7,1.5);treeCtx.beginPath();
+     treeCtx.moveTo(xx,yy);treeCtx.lineTo(xx+rand(-8,8),yy+rand(4,12));treeCtx.stroke();
+   }
+   // Снег на ветвях
+   for(let i=0;i<65;i++){
+     const yy=rand(top+12,base-8),t=(yy-top)/(base-top),max=half*Math.min(1,t*1.18+.1);
+     const xx=cx+rand(-max,max);
+     treeCtx.fillStyle='rgba(225,246,239,.65)';treeCtx.beginPath();
+     treeCtx.ellipse(xx,yy,rand(2,5),rand(.8,1.8),rand(-.3,.3),0,Math.PI*2);treeCtx.fill();
+   }
+   // Ствол и основание
+   treeCtx.fillStyle='#77502e';treeCtx.fillRect(cx-7,trunkTop,14,trunkH);
+   treeCtx.fillStyle='rgba(231,181,108,.5)';treeCtx.fillRect(cx-2,trunkTop,2,trunkH);
+ }
+ function resize(){
+   const nw=innerWidth,nh=innerHeight;if(nw===w&&nh===h&&canvas.width)return;
+   w=nw;h=nh;
+   dpr=Math.min(devicePixelRatio||1,lowPower?.9:1.5);
+   for(const c of [canvas,treeCanvas,touchCanvas]){c.width=Math.max(1,Math.round(w*dpr));c.height=Math.max(1,Math.round(h*dpr));}
+   for(const c of [ctx,treeCtx,touchCtx])c.setTransform(dpr,0,0,dpr,0,0);
+   const mobile=w<600,landscape=w>h;
+   const top=h*(landscape?.22:(mobile?.22:.235));
+   const base=h*(landscape?.86:(mobile?.83:.81));
+   const half=Math.min(w*(mobile?.39:.30),h*(landscape?.52:.39),245);
+   geometry={cx:w/2,top,base,half};
+   drawTree();
+   snow=Array.from({length:Math.round(Math.min(75,w*h/10500))},()=>({x:rand(0,w),y:rand(0,h),r:rand(.6,1.8),v:rand(12,28),d:rand(.3,1.2)}));
+   stars=Array.from({length:35},()=>({x:rand(0,w),y:rand(0,h),r:rand(.5,1.25),p:rand(0,7)}));
+   const palette=['#ff526c','#ffd36b','#7de6ff','#f4a0ed','#fff0b0'];
+   bulbs=Array.from({length:mobile?34:48},(_,i)=>{
+     const y=rand(top+12,base-10),t=(y-top)/(base-top),spread=half*Math.min(1,t*1.3+.08);
+     return{x:geometry.cx+rand(-spread,spread),y,color:palette[i%palette.length],p:rand(0,7),r:rand(1.5,2.7)};
+   });
+   touchCtx.clearRect(0,0,w,h);touchRect=null;touchUntil=0;
+ }
+ function paintTouch(x,y,force=false){
+   const now=performance.now();if(!force&&now-lastTouch<28)return;lastTouch=now;
+   const radius=Math.min(145,Math.max(100,w*.32));
+   const rect={x:Math.max(0,x-radius),y:Math.max(0,y-radius),w:0,h:0};
+   const right=Math.min(w,x+radius),bottom=Math.min(h,y+radius);rect.w=right-rect.x;rect.h=bottom-rect.y;
+   if(rect.w<=0||rect.h<=0)return;
+   if(touchRect)touchCtx.clearRect(touchRect.x,touchRect.y,touchRect.w,touchRect.h);
+   const sx=Math.round(rect.x*dpr),sy=Math.round(rect.y*dpr),sw=Math.max(1,Math.round(rect.w*dpr)),sh=Math.max(1,Math.round(rect.h*dpr));
+   touchCtx.drawImage(treeCanvas,sx,sy,sw,sh,rect.x,rect.y,rect.w,rect.h);
+   touchCtx.globalCompositeOperation='source-atop';
+   const hue=(now*.04)%360,g=touchCtx.createRadialGradient(x,y,2,x,y,radius);
+   g.addColorStop(0,'hsla('+hue+',100%,75%,.98)');g.addColorStop(.55,'hsla('+(hue+100)+',100%,68%,.85)');g.addColorStop(1,'hsla('+(hue+210)+',100%,65%,.4)');
+   touchCtx.fillStyle=g;touchCtx.fillRect(rect.x,rect.y,rect.w,rect.h);touchCtx.globalCompositeOperation='source-over';
+   touchRect=rect;touchUntil=now+900;
+ }
+ canvas.addEventListener('pointerdown',e=>paintTouch(e.clientX,e.clientY,true),{passive:true});
+ canvas.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||e.buttons)paintTouch(e.clientX,e.clientY);},{passive:true});
+ function render(ts){
+   if(!visible)return;raf=requestAnimationFrame(render);
+   const dt=Math.min((ts-last)/1000||0,.033);last=ts;if(!reduced)elapsed+=dt;
+   ctx.clearRect(0,0,w,h);
+   ctx.fillStyle='#e1f3ed';
+   for(const s of stars){ctx.globalAlpha=.25+.45*(.5+.5*Math.sin(elapsed*.8+s.p));ctx.fillRect(s.x,s.y,s.r,s.r);}
+   ctx.globalAlpha=1;ctx.drawImage(treeCanvas,0,0,w,h);
+   for(const b of bulbs){
+     const pulse=.55+.45*(.5+.5*Math.sin(elapsed*2+b.p));
+     ctx.globalAlpha=.55+pulse*.45;ctx.fillStyle=b.color;ctx.shadowColor=b.color;ctx.shadowBlur=3+pulse*7;
+     ctx.beginPath();ctx.arc(b.x,b.y,b.r*(.8+pulse*.45),0,Math.PI*2);ctx.fill();
+   }
+   ctx.shadowBlur=0;ctx.globalAlpha=1;
+   // Золотая верхушка
+   ctx.save();ctx.translate(geometry.cx,geometry.top-9);ctx.rotate(elapsed*.12);
+   ctx.shadowColor='#ffd96d';ctx.shadowBlur=13;ctx.fillStyle='#ffe9a0';ctx.beginPath();
+   for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?6.5:14;ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);}
+   ctx.closePath();ctx.fill();ctx.restore();ctx.shadowBlur=0;
+   // Локальный цветной след от касания
+   const fade=Math.max(0,Math.min(1,(touchUntil-ts)/320));
+   if(fade&&touchRect){const r=touchRect;ctx.globalAlpha=fade;ctx.drawImage(touchCanvas,Math.round(r.x*dpr),Math.round(r.y*dpr),Math.max(1,Math.round(r.w*dpr)),Math.max(1,Math.round(r.h*dpr)),r.x,r.y,r.w,r.h);ctx.globalAlpha=1;}
+   ctx.fillStyle='rgba(255,255,255,.82)';ctx.beginPath();
+   for(const f of snow){f.y+=f.v*dt;f.x+=Math.sin(elapsed*f.d+f.y*.01)*5*dt;if(f.y>h+3){f.y=-3;f.x=rand(0,w);}ctx.moveTo(f.x+f.r,f.y);ctx.arc(f.x,f.y,f.r,0,Math.PI*2);}
+   ctx.fill();
+ }
+ function start(){if(!visible||raf)return;last=0;raf=requestAnimationFrame(render);}
+ function stop(){if(raf){cancelAnimationFrame(raf);raf=0;}}
+ let resizeRaf=0;
+ addEventListener('resize',()=>{cancelAnimationFrame(resizeRaf);resizeRaf=requestAnimationFrame(()=>{resizeRaf=0;resize();});},{passive:true});
+ addEventListener('orientationchange',()=>setTimeout(resize,120),{passive:true});
+ document.addEventListener('visibilitychange',()=>{visible=!document.hidden;visible?start():stop();});
+ resize();start();
 })();
 </script>
 </body>
