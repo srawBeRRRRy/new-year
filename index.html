@@ -45,7 +45,7 @@ import * as THREE from 'three';
  const symbols=[];
  const glyphs=['0','1','✦','＊','+','◇','✧','❄'];
  const greens=[0x39e879,0x24c96b,0x65ff9a,0x0fae58,0x9affb7,0x2fe38a,0x72d98f];
- const textures=new Map();
+ const textures=new Map();\n const goldTextures=new Map();
  function makeGlyphTexture(char,color){
    const c=document.createElement('canvas');c.width=96;c.height=96;
    const g=c.getContext('2d');g.textAlign='center';g.textBaseline='middle';
@@ -54,7 +54,7 @@ import * as THREE from 'three';
    g.fillText(char,48,49);
    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
  }
- for(const char of glyphs)textures.set(char,greens.map(color=>makeGlyphTexture(char,color)));
+ for(const char of glyphs){textures.set(char,greens.map(color=>makeGlyphTexture(char,color)));goldTextures.set(char,makeGlyphTexture(char,0xffc34f));}
  // Плотная цифровая поверхность: символы идут ровными рядами по объёму конуса.
  const rows=mobile?35:48;
  for(let row=0;row<rows;row++){
@@ -70,7 +70,7 @@ import * as THREE from 'three';
      const size=(mobile?.105:.125)+Math.random()*(mobile?.045:.055);
      sprite.scale.set(size,size*1.08,1);
      sprite.position.set(Math.cos(angle)*radius,y+(Math.random()-.5)*.045,Math.sin(angle)*radius);
-     sprite.userData={baseY:sprite.position.y,phase:Math.random()*6.28,speed:.6+Math.random()*.7,baseScale:sprite.scale.clone(),baseOpacity:mat.opacity};
+     sprite.userData={baseY:sprite.position.y,phase:Math.random()*6.28,speed:.6+Math.random()*.7,baseScale:sprite.scale.clone(),baseOpacity:mat.opacity,glyph:char,baseMap:mat.map};
      tree.add(sprite);symbols.push(sprite);
    }
  }
@@ -130,13 +130,15 @@ import * as THREE from 'three';
  for(let i=0;i<180;i++){dustPos[i*3]=(Math.random()-.5)*15;dustPos[i*3+1]=Math.random()*11-4;dustPos[i*3+2]=-3-Math.random()*5;}
  const dustGeo=new THREE.BufferGeometry();dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3));
  scene.add(new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xb8e8d2,size:.025,transparent:true,opacity:.55})));
- // Касание окрашивает локальный участок ёлки, не двигая источники света и не меняя ствол.
- const pointer=new THREE.Vector2(),projected=new THREE.Vector3();
+ // Касание: точное попадание raycaster по 3D-спрайтам и замена текстуры на золотую.
+ const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
  let highlightedGroup=[],highlightUntil=0;
  function clearHighlight(){
    for(const s of highlightedGroup){
+     s.material.map=s.userData.baseMap;
      s.material.color.setHex(0xffffff);
      s.material.opacity=s.userData.baseOpacity;
+     s.material.needsUpdate=true;
      s.scale.copy(s.userData.baseScale);
    }
    highlightedGroup=[];
@@ -145,27 +147,24 @@ import * as THREE from 'three';
    const rect=canvas.getBoundingClientRect();
    pointer.x=((e.clientX-rect.left)/rect.width)*2-1;
    pointer.y=-((e.clientY-rect.top)/rect.height)*2+1;
-   let best=null,bestDistance=Infinity;
-   for(const s of symbols){
-     projected.copy(s.position).applyMatrix4(tree.matrixWorld).project(camera);
-     if(projected.z < -1 || projected.z > 1) continue;
-     const dx=projected.x-pointer.x,dy=projected.y-pointer.y,d=dx*dx+dy*dy;
-     if(d<.025 && d<bestDistance){best=s;bestDistance=d;}
-   }
-   if(!best)return;
+   camera.updateMatrixWorld(true);tree.updateMatrixWorld(true);
+   raycaster.setFromCamera(pointer,camera);
+   const hits=raycaster.intersectObjects(symbols,false);
+   if(!hits.length)return;
    clearHighlight();
-   const center=best.getWorldPosition(new THREE.Vector3());
+   const center=hits[0].object.getWorldPosition(new THREE.Vector3());
    for(const s of symbols){
-     const pos=s.getWorldPosition(new THREE.Vector3());
-     const distance=pos.distanceTo(center);
+     const distance=s.getWorldPosition(new THREE.Vector3()).distanceTo(center);
      if(distance<.72){
        highlightedGroup.push(s);
-       s.material.color.setHex(0xffc34f);
+       s.material.map=goldTextures.get(s.userData.glyph);
+       s.material.color.setHex(0xffffff);
        s.material.opacity=1;
-       s.scale.copy(s.userData.baseScale).multiplyScalar(1.45);
+       s.material.needsUpdate=true;
+       s.scale.copy(s.userData.baseScale).multiplyScalar(1.5);
      }
    }
-   highlightUntil=performance.now()+1400;
+   highlightUntil=performance.now()+1600;
  }
  canvas.addEventListener('pointerdown',touch,{passive:true});
  let active=!document.hidden,raf=0,last=0,elapsed=0;
